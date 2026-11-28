@@ -679,6 +679,15 @@ local function MoveRail(form)
 	end
 end
 
+local function Shown(spells, slot)
+	return Rail.Holds(spells, slot) or ns.SlabOrb.Holds(spells)
+end
+
+local function Commit()
+	local rail, orb = Rail.Commit(), ns.SlabOrb.Commit()
+	return rail or orb
+end
+
 local function Railing(hooks)
 	hooks.pick, hooks.commit, hooks.rail, hooks.paint, hooks.motion = Rail.Pick, hooks.commit or Rail.Commit, hooks.rail or Rail.Holds, PaintRail, MoveRail
 	hooks.update = Trackers.Joined(hooks.update or {}, { "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED" })
@@ -691,13 +700,6 @@ local CLASS = UnitClass and select(2, UnitClass("player"))
 if CLASS == "WARRIOR" then
 	local Orb = ns.SlabOrb
 	local FLURRY, SWEEPING = { 12319, 12971, 12972, 12973, 12974 }, { 12292 }
-	local function Shown(spells, slot)
-		return Rail.Holds(spells, slot) or Orb.Holds(spells)
-	end
-	local function Commit()
-		local rail, orb = Rail.Commit(), Orb.Commit()
-		return rail or orb
-	end
 	Rail.Register("WARRIOR", {
 		color = "gilt",
 		tint = true,
@@ -786,7 +788,7 @@ local JUDGED_SCHOOLS = {
 }
 
 if CLASS == "PALADIN" then
-	local FAVOR = { 20216 }
+	local FAVOR, Orb = { 20216 }, ns.SlabOrb
 	Rail.Register("PALADIN", {
 		color = "white",
 		tint = true,
@@ -806,6 +808,7 @@ if CLASS == "PALADIN" then
 			consecration = { spells = { 20924, 20923, 20922, 20116, 26573 }, sigil = "Flame" },
 		},
 		majors = { "favor", "bulwark", "shield", "hands", "protection", "swift", "guard", "intervention", "repentance", "wrath", "voice" },
+		held = Orb.Expected,
 		trees = {
 			{ majors = { "favor", "shield", "hands", "protection", "guard", "intervention", "wrath", "voice" }, fill = { "consecration" } },
 			{ majors = { "favor", "bulwark", "shield", "hands", "protection", "swift", "guard", "intervention", "wrath", "voice" }, fill = { "consecration" } },
@@ -814,6 +817,8 @@ if CLASS == "PALADIN" then
 		signs = { { FAVOR, { 20930, 20929, 20473, 1311606 } }, { PROT, { 1311015 } }, { { 20066 }, { 20375, 20915, 20918, 20919, 20920 } } },
 	})
 
+	local hooks = Railing({ burst = "medBurstPaladin", armory = true })
+	hooks.commit, hooks.rail = Commit, Shown
 	Trackers.Register("PALADIN", {
 		{ key = "crestSeal", seat = { 0, 80 }, size = 24, feed = "aura", color = "jewelHoly", spells = SEALS, look = "seal", feeds = SEAL_SCHOOLS },
 		{ key = "crestJudgement", seat = ARM_L, size = 36, feed = "cooldown", known = function()
@@ -827,12 +832,12 @@ if CLASS == "PALADIN" then
 		{ key = "crestCooldowns", seat = "cooldowns", color = "white", families = { { spells = { 642, 1020 }, sigil = "Bubble", major = true },
 				{ spells = { 498, 5573 }, sigil = "Aegis", major = true }, { spells = { 20216 }, sigil = "Sun", major = true }, { spells = { 1022, 5599, 10278 }, sigil = "Hand", major = true },
 				{ spells = { 1044 }, sigil = "Wing" }, { spells = { 1311015 }, sigil = "Bulwark", major = true }, { spells = { 1310897 }, sigil = "Voice", major = true } },
-			railed = Rail.Holds },
+			railed = Shown },
 		{ key = "crestHipLeft", seat = LL, size = 50, feed = "cooldown", look = "grooveLL", color = "schoolHoly", choices = {
 			{ known = Talent(PROT, Trackers.Joined({ 407632 }, HOLY_STRIKE)) },
 			{ known = function()
 				if Medals.Known(HOLY) then
-					return Medals.Known({ 20930, 20929, 20473, 1311606 }) or not Rail.Holds(FAVOR) and Medals.Known(FAVOR) or Medals.Known(HOLY_STRIKE)
+					return Medals.Known({ 20930, 20929, 20473, 1311606 }) or not Shown(FAVOR) and Medals.Known(FAVOR) or Medals.Known(HOLY_STRIKE)
 				end
 			end },
 			{ known = HOLY_STRIKE },
@@ -859,8 +864,9 @@ if CLASS == "PALADIN" then
 			{ known = VENGEANCE, feed = "aura", spells = { 20050 }, color = "jewelHoly", ambient = "medAmbientPaladin", look = "flame" },
 		} },
 		Tank({ known = Talent(PROT, JUDGEMENT) }),
+		{ key = "crestOrb", seat = "rim", build = Orb.Build, place = Orb.Place, feed = "cooldown", choices = Orb.Choices("PALADIN"), hold = Orb.Holding, crestOnly = true },
 		RAIL_ROW,
-	}, Railing({ burst = "medBurstPaladin", armory = true }))
+	}, hooks)
 end
 
 local VANISH, POISONS = { 1857, 1856 }, { 2842 }
@@ -872,13 +878,6 @@ local POISON_STACKS = { 2818, 2819, 11353, 11354, 25349, 434312, 434313, 434314,
 
 if CLASS == "ROGUE" then
 	local Orb = ns.SlabOrb
-	local function Shown(spells, slot)
-		return Rail.Holds(spells, slot) or Orb.Holds(spells)
-	end
-	local function Commit()
-		local rail, orb = Rail.Commit(), Orb.Commit()
-		return rail or orb
-	end
 
 	Rail.Register("ROGUE", {
 		color = "pipPriestGlow",
