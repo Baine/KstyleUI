@@ -259,6 +259,41 @@ local function Changed()
 	Refresh()
 end
 
+local anchors = {}
+local function Shown(region)
+	local shown = region:IsShown()
+	return not Widgets.IsSecret(shown) and shown == true
+end
+
+local function Reanchor(frame)
+	for _, region in ipairs({ frame:GetRegions() }) do
+		local count = Shown(region) and region:GetObjectType() == "Texture" and not Widgets.Restricted(region) and not region:IsRectValid() and region:GetNumPoints() or 0
+		local plain = count > 0
+		for i = 1, count do
+			local at = (i - 1) * 5
+			anchors[at + 1], anchors[at + 2], anchors[at + 3], anchors[at + 4], anchors[at + 5] = region:GetPoint(i)
+			for j = at + 1, at + 5 do plain = plain and not Widgets.IsSecret(anchors[j]) end
+			plain = plain and anchors[at + 1] ~= nil
+		end
+		if plain then
+			region:ClearAllPoints()
+			for i = 1, count do
+				local at = (i - 1) * 5
+				region:SetPoint(anchors[at + 1], anchors[at + 2], anchors[at + 3], anchors[at + 4], anchors[at + 5])
+			end
+		end
+	end
+	for _, child in ipairs({ frame:GetChildren() }) do
+		if Shown(child) and not child:IsProtected() then Reanchor(child) end
+	end
+end
+
+local function Redraw(frame)
+	if not panel:IsVisible() then return end
+	if frame == panel.pages[4] then PlaceModules() end
+	Reanchor(frame)
+end
+
 function Setup.Go(target)
 	if not panel then
 		return false
@@ -269,7 +304,8 @@ function Setup.Go(target)
 		panel.steps:SetTabEnabled(i, i <= reached)
 	end
 	panel.steps:Select(target, true)
-	if target ~= step then
+	local shown = target ~= step
+	if shown then
 		local old = panel.pages[step]
 		if old then
 			old:Hide()
@@ -280,6 +316,7 @@ function Setup.Go(target)
 		panel.pages[step]:Show()
 	end
 	Refresh()
+	if shown then Redraw(panel.pages[step]) end
 	return true
 end
 
@@ -1341,6 +1378,7 @@ function Setup.ShowWindow()
 		open = true
 		panel:Open()
 	end
+	Redraw(panel)
 end
 
 function Setup.IsShown()
