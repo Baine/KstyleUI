@@ -1,4 +1,4 @@
--- SlabOrb.lua: each class's centrepiece in the crest's opening, the mage's power orb, the hunter's bow and the rogue's vial (docs/medallions-effects.md#mage-power-orb, #hunters-bow, #rogues-vial).
+-- SlabOrb.lua: each class's centrepiece in the crest's opening, the mage's power orb, the hunter's bow, the rogue's vial and the warrior's shield (docs/medallions-effects.md#mage-power-orb, #hunters-bow, #rogues-vial, #warriors-shield).
 local _, ns = ...
 
 local K = KstyleUI
@@ -58,6 +58,20 @@ local CLASSES = {
 			{ token = "vialVenom", spells = { 1310703 }, school = "Assassination" },
 			{ token = "vialPremeditation", spells = { 14183 }, school = "Subtlety" },
 			{ token = "vialMark", spells = { 1316709, 1325756, 1325757, 1325758 }, unit = "target", filter = "HARMFUL|PLAYER", school = "Subtlety" },
+		},
+	},
+	WARRIOR = {
+		art = "shield", overlay = "shieldFrame", blend = "BLEND", burst = "medBurstWarrior", flare = HUNTER_BURST,
+		levels = { spent = 2, overlay = 3, ready = 4, timer = 4, flare = 5, procs = 6 },
+		trees = {
+			{ school = "Arms", great = { 12292 } },
+			{ school = "Fury", great = { 12328 } },
+			{ school = "Prot", great = { 12975 } },
+		},
+		fallback = { { 1719 }, { 25286, 11567, 11566, 11565, 11564, 1608, 285, 284, 78 } },
+		procs = {
+			{ token = "shieldGore", spells = { 1323969 }, school = "Fury" },
+			{ token = "shieldReckless", spells = { 1329555 }, stacks = 4, bands = true, school = "Fury", when = { 12319, 12971, 12972, 12973, 12974, 12292 } },
 		},
 	},
 }
@@ -129,11 +143,27 @@ function Orb.Commit()
 	return changed
 end
 
+Orb.kept = {}
+
+function Orb.Kept(spells)
+	if Orb.kept[spells] == nil or not Medals.Locked() then
+		Orb.kept[spells] = Medals.Known(spells) or false
+	end
+	return Orb.kept[spells] or nil
+end
+
 function Orb.Choices(class)
 	local choices = {}
 	for _, tree in ipairs(CLASSES[class].trees) do
-		local school = tree.school
-		choices[#choices + 1] = { school = school, known = function() return Orb.School() == school and Orb.Want() or nil end }
+		local school, when = tree.school, nil
+		for _, each in ipairs(CLASSES[class].procs) do
+			when = each.school == school and each.when or when
+		end
+		for _, with in ipairs(when and { true, false } or { "any" }) do
+			choices[#choices + 1] = { school = school, known = function()
+				return Orb.School() == school and (with == "any" or (Orb.Kept(when) ~= nil) == with) and Orb.Want() or nil
+			end }
+		end
 		if tree.window then
 			choices[#choices + 1] = { school = school, feed = "aura", unit = "player", filter = "HELPFUL", spells = tree.window, window = true,
 				known = function() return Orb.School() == school and Orb.Window() or nil end }
@@ -278,7 +308,7 @@ function Orb.Build(parent, spec, level)
 	Medals.Flare(p, lit, level + at.flare, class.burst, p.light * class.flare)
 	p.procs = {}
 	for i, each in ipairs(class.procs) do
-		if not each.school or each.school == school then
+		if (not each.school or each.school == school) and (not each.when or Medals.Known(each.when)) then
 			p.procs[#p.procs + 1] = Proc(p, each, level + at.procs + 5 * (i - 1), class)
 		end
 	end
