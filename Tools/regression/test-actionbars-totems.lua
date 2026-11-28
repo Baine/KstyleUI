@@ -1,4 +1,4 @@
--- test-actionbars-totems.lua: the shaman's Spirit Poles on the Medallions crest: a shaman who knows a totem gets KstyleUI's secure totem bar and Blizzard's MultiCastActionBarFrame goes to Safe's hidden parent, nobody else gets a frame, an event or a callback; the sockets drop their multi-cast action slots, right click fans out the element's totems as multispell buttons that set the slot and close, shift right click dismisses, Call casts Call of the Elements and right click Totemic Recall; each spire lights from the slot's own boolean and drains from its duration object, secret or not, hidden rather than alpha 0 when Lua can read it; toggling in combat waits for the end of combat with nothing blocked; turning the setting or the slab off gives Blizzard's bar and the Ghost Wolf stance bar back; Motion Off shows end states and nothing runs OnUpdate; the sockets sit on an arc above the crest with the medals on its shoulders, clear of each other, the cooldown row and the crest debuff fan, at four screen sizes.
+-- test-actionbars-totems.lua: the shaman's Spirit Poles on the Medallions crest: a shaman who knows a totem gets KstyleUI's secure totem bar and Blizzard's MultiCastActionBarFrame goes to Safe's hidden parent, nobody else gets a frame, an event or a callback; the sockets drop their multi-cast action slots, right click fans out the element's totems as multispell buttons that set the slot and close, shift right click dismisses, Call casts Call of the Elements and right click Totemic Recall; each spire lights from the slot's own boolean and drains from its duration object, secret or not, hidden rather than alpha 0 when Lua can read it; toggling in combat waits for the end of combat with nothing blocked; turning the setting off, or hiding the crest, gives Blizzard's bar and the Ghost Wolf stance bar back, as does a Crest element whose Shown rule can hide it, joined or split, while split bars keep the crest and the poles on it, which are placed over it once and only take over once that place can be read; Motion Off shows end states and nothing runs OnUpdate; the sockets sit on an arc above the crest with the medals on its shoulders, clear of each other, the cooldown row and the crest debuff fan, at four screen sizes.
 local AB = dofile("Tools/regression/actionbars_env.lua")
 
 local SIZES = { { 1920, 1080 }, { 2560, 1440 }, { 5120, 1440 }, { 3840, 2160 } }
@@ -12,6 +12,8 @@ local function New(class, opts)
 		width = size[1],
 		height = size[2],
 		setup = function(e)
+			e._resolveRects = opts.rects
+			if opts.toggle then e._game.bindings["CLICK KstyleUI_Toggle_bar2:LeftButton"] = { "F10" } end
 			e._totems, e._known = {}, { [66842] = true, [36936] = true }
 			e.C_ActionBar.GetMultiCastBarIndex = function() return 12 end
 			e.GetMultiCastTotemSpells = function(slot) return unpack(KNOWN[slot] or {}) end
@@ -263,13 +265,161 @@ do
 	K.Options.Write("ActionBars", "totemBar", true)
 	env.RunTimers()
 	assert(state.header:IsShown() and K.Safe.IsHidden(env.MultiCastActionBarFrame) and ns.bars.stance:Visibility() == "hide", "on takes it over again")
+	Clean(env, K, "combat")
+end
+
+-- KSTY-171 part 1: split bars keep the crest, so Spirit Poles stay with it on the Crest element. Moving, scaling and
+-- hiding that element carry the poles, which are placed over the hub by coordinates so no protected frame anchors to
+-- it; the crest holds still in combat, so a split there waits for the end of combat to move it and the poles.
+-- The crest's removal, a place that cannot be read, or a Shown rule that can hide the crest gives Blizzard's bar back. Bar 2 back in combat, whether the
+-- combat split faded the joined plate or the bars were split before combat, shows the joined plate at once while the
+-- crest and its poles hold still, as the approved rejoin requires.
+do
+	local env, K, ns = New("SHAMAN", { rects = true, toggle = true })
+	local state, Layout, hub = ns.Totems.state, K.Layout, ns.Slab.hub
+	local function Free(what)
+		local frames = { state.header, state.call, state.wolf }
+		for _, b in ipairs(state.sockets) do
+			frames[#frames + 1], frames[#frames + 2] = b, b.fan
+			for _, f in ipairs(b.fan.buttons) do frames[#frames + 1] = f end
+		end
+		for _, frame in ipairs(frames) do
+			for i = 1, frame:GetNumPoints() do
+				assert(select(2, frame:GetPoint(i)) ~= hub, what .. ": no Spirit Poles frame anchors to the moving hub")
+			end
+		end
+	end
+	local function Over(what)
+		local hx, hy = hub:GetCenter()
+		local cx, cy = state.header:GetCenter()
+		local hs, cs = hub:GetEffectiveScale(), state.header:GetEffectiveScale()
+		assert(math.abs(hs - cs) < 1e-6, string.format("%s: the poles take the crest's scale, %.3f against %.3f", what, cs, hs))
+		assert(math.abs(hx * hs - cx * cs) < 0.5 and math.abs(hy * hs - cy * cs) < 0.5, string.format("%s: the poles sit over the crest, %s %s against %s %s", what, tostring(cx), tostring(cy), tostring(hx), tostring(hy)))
+	end
+	local function Seated(what, parent)
+		assert(hub:GetParent() == parent and hub:IsVisible(), what .. ": the crest is " .. (parent == ns.Slab.crest and "on the Crest element" or "in the gap"))
+		assert(state.header:IsShown() and K.Safe.IsHidden(env.MultiCastActionBarFrame), what .. ": Spirit Poles stay")
+		Free(what)
+		Over(what)
+	end
+	local crest, root, Slab = ns.Slab.crest, K.Scale.Root(), ns.Slab
+	local function Joined(what)
+		assert(Slab.frame:IsShown() and Slab.frame:GetAlpha() > 0, what .. ": the joined plate shows")
+		assert(not (Slab.sides.bar1 and Slab.sides.bar1:IsShown()) and not (Slab.sides.bar2 and Slab.sides.bar2:IsShown()), what .. ": no plate of their own on joined bars")
+	end
+	Seated("joined", root)
+	env.SetCombat(true)
+	assert(AB.PressKey(env, "F10"))
+	env.RunTimers()
+	Seated("bar 2 toggled away in combat holds the crest in the gap", root)
+	assert(Slab.frame:GetAlpha() == 0 and Slab.sides.bar1:IsShown(), "split in combat: the joined plate fades and bar 1 wears its own")
+	assert(AB.PressKey(env, "F10"))
+	env.RunTimers()
+	Joined("bar 2 back before combat ends")
+	Seated("bar 2 back before combat ends", root)
+	assert(AB.PressKey(env, "F10"))
+	env.RunTimers()
+	assert(#env._blocked == 0, "split in combat: nothing protected moved: " .. table.concat(env._blocked, ", "))
+	env.SetCombat(false)
+	env.RunTimers()
+	Seated("after combat the split takes the crest", crest)
+	env.SetCombat(true)
+	assert(AB.PressKey(env, "F10"))
+	env.RunTimers()
+	Joined("bar 2 back in combat after a split before it")
+	Seated("bar 2 back in combat holds the crest on its element", crest)
+	assert(#env._blocked == 0, "rejoin in combat: nothing protected moved: " .. table.concat(env._blocked, ", "))
+	env.SetCombat(false)
+	env.RunTimers()
+	Joined("bar 2 back rejoins the bars")
+	Seated("bar 2 back rejoins the bars", root)
 	K.Options.Write("ActionBars", "slab", false)
 	env.RunTimers()
-	assert(not state.header:IsShown() and not K.Safe.IsHidden(env.MultiCastActionBarFrame) and ns.bars.stance:Visibility() == "show", "without the crest Blizzard's bar and the stance bar come back")
+	Seated("the slab switch off", crest)
+	local c = Layout.Get("actionbars.crest")
+	assert(Layout.Set("actionbars.crest", "x", c.x + 100))
+	env.RunTimers()
+	Seated("the Crest element moved 100 units", crest)
+	local mx = hub:GetCenter() * hub:GetEffectiveScale()
 	K.Options.Write("ActionBars", "slab", true)
 	env.RunTimers()
-	assert(state.header:IsShown() and K.Safe.IsHidden(env.MultiCastActionBarFrame), "the crest's return brings the bar back")
-	Clean(env, K, "combat")
+	Seated("the slab switch on", root)
+	local function Native(what)
+		assert(not state.header:IsShown() and not K.Safe.IsHidden(env.MultiCastActionBarFrame) and ns.bars.stance:Visibility() == "show" and ns.bars.stance.header:IsShown(), what .. ": Blizzard's totem bar and the stance bar are shown")
+	end
+	-- A Shown edit while joined hands the totems back at once, so a later split in combat, which hides the crest,
+	-- leaves usable controls; Blizzard's bar could not come back in combat.
+	assert(Layout.Set("actionbars.crest", "shown", "noCombat"))
+	env.RunTimers()
+	Native("joined, a crest shown only out of combat")
+	env.SetCombat(true)
+	env.RunTimers()
+	Native("joined in combat")
+	assert(AB.PressKey(env, "F10"))
+	env.RunTimers()
+	assert(not hub:IsVisible(), "split in combat under Out of combat only: the crest hides")
+	Native("split in combat under Out of combat only")
+	assert(#env._blocked == 0, "split in combat under Out of combat only: nothing protected moved: " .. table.concat(env._blocked, ", "))
+	assert(AB.PressKey(env, "F10"))
+	env.SetCombat(false)
+	env.RunTimers()
+	assert(Layout.Set("actionbars.crest", "shown", "always"))
+	env.RunTimers()
+	Seated("joined, the crest always shown again", root)
+	env.SetCombat(true)
+	assert(AB.PressKey(env, "F10"))
+	env.RunTimers()
+	Seated("split in combat with a saved offset", root)
+	assert(math.abs(hub:GetCenter() * hub:GetEffectiveScale() - mx) > 50, "split in combat: the crest waits in the gap, away from its saved place")
+	assert(#env._blocked == 0, "split in combat with a saved offset: nothing protected moved: " .. table.concat(env._blocked, ", "))
+	env.SetCombat(false)
+	env.RunTimers()
+	Seated("after combat on the saved offset", crest)
+	assert(math.abs(hub:GetCenter() * hub:GetEffectiveScale() - mx) < 0.5, "after combat the crest and poles take the saved place")
+	assert(AB.PressKey(env, "F10"))
+	env.RunTimers()
+	K.Options.Write("ActionBars", "slab", false)
+	env.RunTimers()
+	assert(Layout.Set("actionbars.crest", "scale", 1.5))
+	env.RunTimers()
+	Seated("the Crest element at scale 1.5", crest)
+	assert(Layout.Set("actionbars.crest", "shown", "never"))
+	env.RunTimers()
+	assert(not state.header:IsShown() and not K.Safe.IsHidden(env.MultiCastActionBarFrame) and ns.bars.stance:Visibility() == "show", "without the crest Blizzard's bar and the stance bar come back")
+	assert(Layout.Set("actionbars.crest", "shown", "always"))
+	env.RunTimers()
+	Seated("the crest shown again", crest)
+	-- A Crest element that can hide, here shown only out of combat, keeps Blizzard's totem bar and the stance bar, which
+	-- stay usable while combat hides the crest; Blizzard's bar could not come back in combat.
+	assert(Layout.Set("actionbars.crest", "shown", "noCombat"))
+	env.RunTimers()
+	Native("a crest shown only out of combat")
+	env.SetCombat(true)
+	env.RunTimers()
+	assert(not hub:IsVisible(), "the crest hides in combat")
+	Native("the crest hidden in combat")
+	assert(#env._blocked == 0, "the crest hidden in combat: nothing protected moved: " .. table.concat(env._blocked, ", "))
+	env.SetCombat(false)
+	env.RunTimers()
+	assert(hub:IsVisible(), "after combat the crest is back")
+	Native("after combat")
+	assert(Layout.Set("actionbars.crest", "shown", "always"))
+	env.RunTimers()
+	Seated("the crest always shown takes the poles back", crest)
+	-- A crest whose place cannot be read keeps Blizzard's bar until a later layout gives one.
+	local rect = hub.GetRect
+	hub.GetRect = function() return nil end
+	ns.Totems.Update()
+	env.RunTimers()
+	assert(not state.header:IsShown() and not K.Safe.IsHidden(env.MultiCastActionBarFrame) and ns.bars.stance:Visibility() == "show", "an unreadable crest gives Blizzard's bar and the stance bar back")
+	hub.GetRect = rect
+	ns.Slab.Refresh()
+	env.RunTimers()
+	Seated("a readable crest again", crest)
+	K.Options.Write("ActionBars", "slab", true)
+	env.RunTimers()
+	Seated("the slab switch on rejoins the bars with the poles on the crest", root)
+	Clean(env, K, "split")
 end
 
 -- The crest at four screen sizes: sockets on the arc above the hub, medals on its shoulders, none overlapping
@@ -278,8 +428,7 @@ end
 local EARTH = KNOWN[2]
 KNOWN[2] = { 8075, 8071, 2484, 5730, 8143, 2062 }
 for _, size in ipairs(SIZES) do
-	local env, K, ns = New("SHAMAN", { size = size })
-	env._resolveRects = true
+	local env, K, ns = New("SHAMAN", { size = size, rects = true })
 	local state = ns.Totems.state
 	assert(state.shown, "the bar sits on the crest")
 	local hub = ns.Slab.hub

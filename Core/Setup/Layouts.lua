@@ -434,6 +434,21 @@ local function RowsPerRow(count, rows)
 	return math.ceil(count / math.min(count, math.max(1, math.floor(rows))))
 end
 
+local function Untouched(cfg, grid, side)
+	return (cfg.buttons == nil or cfg.buttons == grid.buttons) and (cfg.rows == nil or cfg.rows == (side and 0 or grid.rows))
+		and (cfg.perRow == nil or cfg.perRow == (side and 0 or math.ceil(grid.buttons / grid.rows))) and (cfg.size == nil or cfg.size == grid.size)
+		and (cfg.spacing == nil or cfg.spacing == (side and -1 or grid.spacing or PITCH))
+end
+
+local function Grouped(saved, key, style)
+	return style == "medallions" and saved.slab ~= false and (key == "actionbars.bar1" or key == "actionbars.bar2")
+end
+
+local function Sized(saved, cfg, grid, key, style)
+	return Grouped(saved, key, style) or style == "medallions" and (key == "actionbars.bar1" or key == "actionbars.bar2") and Untouched(cfg, grid, false)
+		and (cfg.split == nil or cfg.split == "off") and (cfg.orientation == nil or cfg.orientation == "HORIZONTAL") and (cfg.growth == nil or cfg.growth == (grid.growth or "RIGHTDOWN"))
+end
+
 function Layouts.ActionBarGrid(class, key, cfg, style)
 	style = style or ns.HudStyle.Current()
 	local grid = GRIDS[key]
@@ -451,9 +466,9 @@ function Layouts.ActionBarGrid(class, key, cfg, style)
 		rows = math.ceil(count / perRow)
 	end
 	if gap < 0 then gap = style == "medallions" and side and Layouts.MEDALLIONS_SIDE.gap * size / grid.size or PITCH end
-	if style == "medallions" and saved.slab ~= false and (key == "actionbars.bar1" or key == "actionbars.bar2") then
+	if Sized(saved, cfg, grid, key, style) then
 		local _, _, _, _, cell, spacing = Layouts.MedallionsGroup(class)
-		size = saved.bar1 and saved.bar1.size or size
+		size = saved.slab ~= false and saved.bar1 and saved.bar1.size or size
 		rows, perRow, gap, size = 1, count, spacing * size / grid.size, cell * size / grid.size
 	end
 	return count, rows, size, gap, saved, cfg, grid, side, perRow
@@ -463,12 +478,9 @@ function Layouts.ActionBarFootprint(class, key, style)
 	style = style or ns.HudStyle.Current()
 	local count, rows, size, gap, saved, cfg, grid, side, perRow = Layouts.ActionBarGrid(class, key, nil, style)
 	if not count then return end
-	local defaultRows, defaultGap = side and 0 or grid.rows, side and -1 or grid.spacing or PITCH
-	local defaultPerRow, defaultSplit = side and 0 or math.ceil(grid.buttons / grid.rows), "off"
-	if (cfg.buttons == nil or cfg.buttons == grid.buttons) and (cfg.rows == nil or cfg.rows == defaultRows) and (cfg.perRow == nil or cfg.perRow == defaultPerRow) and (cfg.size == nil or cfg.size == grid.size)
-		and (cfg.spacing == nil or cfg.spacing == defaultGap) and (cfg.split == nil or cfg.split == defaultSplit) then
+	if Untouched(cfg, grid, side) and (cfg.split == nil or cfg.split == "off") then
 		if style == "medallions" then
-			if saved.slab ~= false and (key == "actionbars.bar1" or key == "actionbars.bar2") then
+			if Sized(saved, cfg, grid, key, style) then
 				local _, _, width, height = Layouts.MedallionsGroup(class)
 				return width, height
 			end
@@ -476,7 +488,7 @@ function Layouts.ActionBarFootprint(class, key, style)
 		end
 		return byKey[key].width, byKey[key].height
 	end
-	local grouped = style == "medallions" and saved.slab ~= false and (key == "actionbars.bar1" or key == "actionbars.bar2")
+	local grouped = Grouped(saved, key, style)
 	local columns
 	columns, rows = Layouts.BarShape(count, perRow, rows, not grouped and cfg.orientation or nil)
 	local height = rows * size + (rows - 1) * gap
@@ -490,7 +502,7 @@ end
 
 function Layouts.ActionBarSignature(style)
 	local saved = ns.Store and ns.Store.IsLoaded() and ns.Store.Module("ActionBars") or {}
-	local out = { tostring(saved.slab ~= false), tostring(saved.useTray ~= false), tostring(saved.trayColumn ~= false), saved.extraBarsApplied or "off" }
+	local out = { tostring(saved.slab ~= false), tostring(saved.crest ~= false), tostring(saved.useTray ~= false), tostring(saved.trayColumn ~= false), saved.extraBarsApplied or "off" }
 	local strip = ns.Store and ns.Store.IsLoaded() and ns.Store.Module("DataBars").strip or {}
 	out[#out + 1] = strip.placement or "rail"
 	local height = Layouts.DataBarHeight(style)
@@ -1013,6 +1025,12 @@ function Layouts.ActionBarPlace(class, name, key, style)
 	local x = key == "actionbars.bar1" and -(hub + left) / 2 or (hub + right) / 2
 	if key == "databars.xp" then return { anchor = place.anchor, x = (right - left) / 2, y = place.y, width = left + right + hub, height = place.height } end
 	return { anchor = place.anchor, x = x, y = place.y }
+end
+
+function Layouts.CrestPlace(class, name)
+	local bar = Layouts.Place(layouts[name] and name or "DPS", "medallions", class, "actionbars.bar1")
+	local _, _, _, height = Layouts.MedallionsGroup(class)
+	return { anchor = "BOTTOM", x = 0, y = bar.y + height - Layouts.MEDALLIONS_HUB_GAP / 2 }
 end
 
 function Layouts.StyleSize(class, key, style)
@@ -1663,6 +1681,8 @@ function Layouts.PrepareFits(name, physicalWidth, physicalHeight, enabled, posit
 	end
 	state.groupHeight = groupHeight + state.hubLift
 	state.slab = bars.slab ~= false
+	state.hub = bars.crest ~= false
+	state.crestY = Layouts.CrestPlace(class, name).y + Layouts.MEDALLIONS_HUB_GAP / 2
 	return state
 end
 
@@ -1770,12 +1790,12 @@ function Layouts.Fits(name, physicalWidth, physicalHeight, user, enabled, positi
 			end
 		end
 	end
-	if style == "medallions" and state.slab and layout["actionbars.bar1"] and (enabled["actionbars.bar1"] ~= false or enabled["actionbars.bar2"] ~= false) then
-		local bar = layout["actionbars.bar1"]
-		local groupHeight = state.groupHeight
+	local split = not state.slab or enabled["actionbars.bar1"] == false or enabled["actionbars.bar2"] == false
+	if style == "medallions" and layout["actionbars.bar1"] and (enabled["actionbars.bar1"] ~= false or enabled["actionbars.bar2"] ~= false) and (state.hub or not split) then
+		local centre = split and state.crestY or layout["actionbars.bar1"].y + state.groupHeight
 		local ring = max(1, floor(Layouts.MEDALLIONS_RING * pixelScale + 0.5))
 		local left = floor(physicalWidth / 2 - ring / 2 + 0.5)
-		local bottom = floor((bar.y + groupHeight) * pixelScale - ring / 2 + 0.5)
+		local bottom = floor(centre * pixelScale - ring / 2 + 0.5)
 		if left < 0 or bottom < 0 or bottom + ring > physicalHeight then
 			return false
 		end
@@ -1784,7 +1804,8 @@ function Layouts.Fits(name, physicalWidth, physicalHeight, user, enabled, positi
 			local dock = rect.key == "databars.strip" and Layouts.DataBarDock(name, ns.Scale.AspectClass(physicalWidth, physicalHeight), style)
 			local position = layout[rect.key]
 			local docked = dock and position.anchor == dock.anchor and position.x == dock.x and position.y == dock.y
-			if rect.key ~= "databars.xp" and not docked and left < rect[3] and rect[1] < left + ring and bottom < rect[4] and rect[2] < bottom + ring then
+			local own = split and (rect.key == "actionbars.bar1" or rect.key == "actionbars.bar2")
+			if rect.key ~= "databars.xp" and not docked and not own and left < rect[3] and rect[1] < left + ring and bottom < rect[4] and rect[2] < bottom + ring then
 				return false
 			end
 		end

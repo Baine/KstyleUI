@@ -67,7 +67,8 @@ local function Wolf()
 end
 
 local function Seat()
-	if ns.Slab.HubShown() then return ns.Slab.hub end
+	local hub = ns.Slab.hub
+	if ns.Slab.CrestShown() and not ns.Slab.CrestCanHide() then return hub end
 	local stance = K.HudStyle.Current() == "frames" and ns.bars.stance
 	return stance and stance.holder or nil
 end
@@ -410,7 +411,7 @@ local function WolfTooltip(tip, m)
 end
 
 local function Build()
-	local header = CreateFrame("Frame", "KstyleUI_Totems", K.Scale.Root(), "SecureHandlerBaseTemplate")
+	local header = CreateFrame("Frame", "KstyleUI_Totems", ns.Slab.Gate(), "SecureHandlerBaseTemplate")
 	header:SetFrameStrata("MEDIUM")
 	header:Hide()
 	state.header = header
@@ -499,15 +500,18 @@ local function Place()
 	state.crest = crest
 	local own = header:GetParent():GetEffectiveScale()
 	header:SetScale(own > 0 and seat:GetEffectiveScale() / own * (crest and 1 or ns.bars.stance.buttons[1].opts.size / SOCKET) or 1)
-	header:ClearAllPoints()
 	local half, pitch, w, h = SOCKET / 2, SOCKET + ROW_GAP, 4 * (SOCKET + ROW_GAP) + 2 * MEDAL + 2 * ROW_GAP, SOCKET + SPIRE_LIFT + SPIRE
 	if crest then
-		header:SetAllPoints(hub)
+		if not Widgets.CoverOnce(header, hub) then
+			ns.LogOnce("totemCover", "The crest has no readable place yet; Blizzard's totem bar stays until it has one")
+			return false
+		end
 	else
+		header:ClearAllPoints()
 		header:SetPoint("BOTTOMLEFT", seat, "BOTTOMLEFT", 0, 0)
 		header:SetSize(w, h)
 	end
-	local anchor, step, rise = crest and hub or header, FAN + ROW_GAP / 2, half + SPIRE_LIFT + SPIRE + ROW_GAP
+	local anchor, step, rise = header, FAN + ROW_GAP / 2, half + SPIRE_LIFT + SPIRE + ROW_GAP
 	for i, b in ipairs(state.sockets) do
 		b:SetShown(b.known)
 		b.spire:SetShown(b.known)
@@ -528,7 +532,7 @@ local function Place()
 		b.tab:SetPoint("TOP", b, "BOTTOM", 0, -1)
 		Widgets.Size(b.tab, SOCKET * 0.6, 3)
 		if crest then
-			Put(b.fan, hub, 0, FAN_RADIUS - FAN_DROP - FAN)
+			Put(b.fan, header, 0, FAN_RADIUS - FAN_DROP - FAN)
 			Widgets.Size(b.fan, 2 * FAN_RADIUS * sin(rad(FAN_SPAN / 2)) + 2 * FAN, 3 * FAN)
 		else
 			Put(b.fan, header, x, y + rise + b.fan.count * step / 2)
@@ -576,6 +580,7 @@ local function Place()
 	for i, t in ipairs(state.call.runes) do
 		Put(t, state.call, MEDAL * 0.34 * cos(rad(CALLED[i])), MEDAL * 0.34 * sin(rad(CALLED[i])), MEDAL * 0.46)
 	end
+	return true
 end
 
 local function Hotkeys()
@@ -661,6 +666,12 @@ end
 local function Apply()
 	state.pending = false
 	local on, was = Wanted(), state.shown
+	if on then
+		if not state.header then Build() end
+		state.header:SetAlpha(1)
+		Fill()
+		on = Place()
+	end
 	state.shown = on
 	if not on then
 		local header = state.header
@@ -677,10 +688,6 @@ local function Apply()
 		end
 		Listen(false)
 	else
-		if not state.header then Build() end
-		state.header:SetAlpha(1)
-		Fill()
-		Place()
 		RegisterStateDriver(state.header, "visibility", OVERRIDDEN)
 		Listen(true)
 		Hotkeys()

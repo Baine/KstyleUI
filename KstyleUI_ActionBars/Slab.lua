@@ -10,6 +10,7 @@ ns.Slab = Slab
 
 local STYLE = "medallions"
 local OWNER = "ActionBars.Slab"
+local CREST_KEY = "actionbars.crest"
 local STRATA = "LOW"
 local RING, CREST, OPENING = 150, 150, 118
 local MARGIN, HUB_LIFT = 4, 8
@@ -86,6 +87,10 @@ local function Grouped(def)
 end
 Slab.Grouped = Grouped
 
+local function Paired(def)
+	return (def.key == "bar1" or def.key == "bar2") and K.HudStyle.Current() == STYLE
+end
+
 function Slab.Side()
 	return Layouts().MEDALLIONS_SIDE or SIDE
 end
@@ -96,12 +101,12 @@ function Slab.Shape(def, cfg, count)
 end
 
 function Slab.Size(def, cfg)
-	if not Grouped(def) then return cfg.size end
+	if not Paired(def) then return cfg.size end
 	return select(3, Layouts().ActionBarGrid(K.Scale.Aspect(), def.element, cfg))
 end
 
 function Slab.Spacing(def, cfg)
-	if not Grouped(def) and cfg.spacing >= 0 then return cfg.spacing end
+	if not Paired(def) and cfg.spacing >= 0 then return cfg.spacing end
 	return select(4, Layouts().ActionBarGrid(K.Scale.Aspect(), def.element, cfg))
 end
 
@@ -559,19 +564,27 @@ local function BuildMoments(hub)
 	hub.caption = caption
 end
 
-local function Later()
+local function CrestPlace()
+	return Layouts().CrestPlace(K.Scale.Aspect(), K.Layout.Setting("preset"))
+end
+
+local function Again()
 	state.later = false
 	Slab.Refresh()
+end
+
+local function Later()
+	if not state.later then
+		state.later = true
+		K.Combat.Queue(Again)
+	end
 end
 
 local function Pinned()
 	if not (InCombatLockdown() and ns.Totems.OnCrest()) then
 		return false
 	end
-	if not state.later then
-		state.later = true
-		K.Combat.Queue(Later)
-	end
+	Later()
 	return true
 end
 
@@ -583,7 +596,7 @@ end
 local function Unfaded(frame)
 	if faded[frame] then
 		faded[frame] = nil
-		frame:SetAlpha(K.Layout.Rest.Level("actionbars.bar1"))
+		frame:SetAlpha(frame == Slab.hub and state.split and 1 or K.Layout.Rest.Level("actionbars.bar1"))
 	end
 end
 
@@ -595,6 +608,20 @@ end
 
 local function Build()
 	local root = K.Scale.Root()
+	local crest = CreateFrame("Frame", nil, root)
+	crest:SetFrameStrata(STRATA)
+	Widgets.Size(crest, RING + 2 * MARGIN, RING + 2 * MARGIN)
+	K.Layout.Register(crest, CREST_KEY, CrestPlace(), {
+		label = L["Crest"], module = "ActionBars", scalable = true, defaultPosition = CrestPlace,
+		fields = { "shown", "anchor", "x", "y", "scale", "alphaCombat", "alphaIdle" },
+	})
+	K.Layout.SetLive(CREST_KEY, false)
+	Slab.crest = crest
+	local function Crowned()
+		if state.split then ns.SlabCrown.Update() end
+	end
+	crest:HookScript("OnShow", Crowned)
+	crest:HookScript("OnHide", Crowned)
 	local hub = CreateFrame("Frame", nil, root)
 	hub:SetFrameStrata(STRATA)
 	Widgets.Size(hub, RING, RING)
@@ -610,7 +637,6 @@ local function Build()
 	BuildMoments(hub)
 	BuildSweeps(Slab.frame)
 	Slab.hub = hub
-	K.Layout.Rest.Follow("actionbars.bar1", hub)
 	Slab.PaintPlaque(false)
 	state.built = true
 end
@@ -804,7 +830,7 @@ function Slab.Pair(cfg)
 	local bars = ns.bars
 	local left, right = bars and bars.bar1, bars and bars.bar2
 	cfg = cfg or K.Store.Module("ActionBars")
-	if not (left and right and ns.running and not ns.gamepad and cfg.bar1.enabled == true and cfg.bar2.enabled == true) or left.holderHidden or right.holderHidden or left.gateHidden or right.gateHidden then
+	if not (left and right and ns.running and not ns.gamepad and cfg.bar1.enabled == true and cfg.bar2.enabled == true) or left.holderHidden or right.holderHidden or left.gateHidden or right.gateHidden or left.headerHidden or right.headerHidden then
 		return nil
 	end
 	local l1, r1, t1, b1 = Edges(left.holder)
@@ -828,11 +854,127 @@ local function Yield()
 	end
 end
 
+local GATE = [[
+	local split = self:GetAttribute("state-split") == "split"
+	if not split then
+		local a, b = self:GetFrameRef("bar1"), self:GetFrameRef("bar2")
+		split = not (a and b and a:IsVisible() and b:IsVisible())
+	end
+	if split and self:GetAttribute("state-crest") == "hide" then self:Hide() else self:Show() end
+]]
+local BAR_GATE = "local self = control\n" .. GATE
+
+local function Gated(gate)
+	state.gated = not gate:IsShown()
+	if ns.SlabCrown then ns.SlabCrown.Update() end
+end
+
+function Slab.Gate()
+	if not state.gate then
+		local gate = CreateFrame("Frame", "KstyleUI_CrestGate", K.Scale.Root(), "SecureHandlerStateTemplate")
+		gate:SetAttribute("_onstate-crest", GATE)
+		gate:SetAttribute("_onstate-split", GATE)
+		gate:HookScript("OnShow", Gated)
+		gate:HookScript("OnHide", Gated)
+		state.gate = gate
+	end
+	return state.gate
+end
+
+local function Watch(gate)
+	state.watched = state.watched or {}
+	for i, key in ipairs({ "bar1", "bar2" }) do
+		local bar = ns.bars and ns.bars[key]
+		if bar and not state.watched[bar] then
+			state.watched[bar] = true
+			SecureHandlerSetFrameRef(gate, "bar" .. i, bar.header)
+			for _, frame in ipairs({ bar.gate, bar.header }) do
+				SecureHandlerWrapScript(frame, "OnShow", gate, BAR_GATE)
+				SecureHandlerWrapScript(frame, "OnHide", gate, BAR_GATE)
+			end
+		end
+	end
+end
+
+local function Rule()
+	state.ruling = false
+	if type(RegisterStateDriver) ~= "function" or type(UnregisterStateDriver) ~= "function"
+		or type(SecureHandlerWrapScript) ~= "function" or type(SecureHandlerSetFrameRef) ~= "function" then
+		return
+	end
+	local gate = Slab.Gate()
+	Watch(gate)
+	local driver = K.Layout.Rules.Driver(K.Layout.Get(CREST_KEY).shown) or "show"
+	if driver ~= state.driver then
+		state.driver = driver
+		RegisterStateDriver(gate, "crest", driver)
+	end
+	gate:SetAttribute("state-split", state.split and "split" or "joined")
+end
+
+local function Ruled()
+	if not state.ruling then
+		state.ruling = true
+		K.Combat.Queue(Rule)
+	end
+end
+
+local function Parent()
+	local hub = Slab.hub
+	local parent = state.split and Slab.crest or Slab.CrestCanHide() and Slab.Gate() or K.Scale.Root()
+	if hub:GetParent() ~= parent then
+		hub:SetParent(parent)
+		hub:SetFrameStrata(STRATA)
+	end
+end
+
+local function Seat(split)
+	if not state.built or state.split == split then
+		return
+	end
+	state.split = split
+	local hub, rest = Slab.hub, K.Layout.Rest
+	Parent()
+	if split then
+		rest.Unfollow("actionbars.bar1", hub)
+	else
+		rest.Follow("actionbars.bar1", hub)
+	end
+	K.Layout.SetLive(CREST_KEY, split)
+	rest.Regather()
+	Ruled()
+end
+
+function Slab.CrestShown()
+	return Slab.HubShown() and not (state.split and K.Layout.Get(CREST_KEY).shown == "never")
+end
+
+function Slab.CrestVisible()
+	return not state.gated and Slab.CrestShown() and not (state.split and not Slab.crest:IsShown())
+end
+
+function Slab.CrestCanHide()
+	return K.Layout.Rules.Driver(K.Layout.Get(CREST_KEY).shown) ~= nil
+end
+
+function Slab.CrestMoved()
+	if state.built then
+		Ruled()
+		if not InCombatLockdown() then Parent() end
+	end
+	ns.Totems.Update()
+	if state.split then
+		ns.SlabCrown.Update()
+		if ns.Travel then ns.Travel.Refresh() end
+	end
+end
+
 local function HideHub()
 	if not state.built then
 		ns.Totems.Update()
 		return
 	end
+	Seat(false)
 	local hub = Slab.hub
 	if Pinned() then
 		FadeOut(hub)
@@ -864,6 +1006,8 @@ local function HideHub()
 end
 
 local function Hide()
+	state.apart = false
+	Seat(false)
 	Slab.PlaceSides(false)
 	if Slab.frame and Pinned() then
 		FadeOut(Slab.frame)
@@ -883,85 +1027,8 @@ local function PlaceSweeps(slab, half)
 	end
 end
 
-function Slab.Refresh()
-	if not Slab.Active() then
-		Hide()
-		return false
-	end
-	local cfg = K.Store.Module("ActionBars")
-	state.extra = cfg.extraBarsApplied ~= "off"
-	if cfg.slab == false then
-		Hide()
-		Slab.PlaceSides(true, cfg)
-		return false
-	end
-	local left, right, gapWidth, l1, r2 = Slab.Pair(cfg)
-	if not left then
-		Hide()
-		return false
-	end
-	if not Slab.frame then
-		BuildPlate()
-	end
-	local crest = state.crest and not Slab.CrestOff()
-	if crest and not state.built then
-		Build()
-	elseif not crest then
-		HideHub()
-	end
-	local slab, hub = Slab.frame, crest and Slab.hub or nil
-	state.class = select(2, UnitClass("player"))
-	local spec = Slab.Spec()
-	local pad = Widgets.Snap(slab, spec.pad)
-	local rise = 0
-	Slab.joined = Slab.joined or {}
-	for key in pairs(Slab.joined) do Slab.joined[key] = nil end
-	if cfg.extraBarsApplied == "rows" then
-		for i, key in ipairs({ "bar4", "bar5" }) do
-			local bar, base = ns.bars[key], i == 1 and left or right
-			if bar and bar:Shown() and not bar.holderHidden and not bar.gateHidden then
-				local l, r, t, b = Edges(bar.holder)
-				local bl, br, bt = Edges(base.holder)
-				local _, _, _, spacing = Layouts().ActionBarGrid(K.Scale.Aspect(), base.def.element, nil, STYLE)
-				local unit = K.Scale.Root():GetEffectiveScale()
-				local slack = 2 * K.Scale.Pixel(1) * unit
-				if l and abs(l - bl) <= slack and abs(r - br) <= slack and abs(b - bt - spacing * unit) <= slack then
-					Slab.joined[key], rise = true, max(rise, (t - bt) / unit)
-				end
-			end
-		end
-	end
-	local pinned, gap = Pinned(), slab.gap
-	if not pinned then
-		slab:ClearAllPoints()
-		slab:SetPoint("TOPLEFT", left.holder, "TOPLEFT", -pad, pad + Widgets.Snap(slab, rise))
-		slab:SetPoint("BOTTOMRIGHT", right.holder, "BOTTOMRIGHT", pad, -Widgets.Snap(slab, spec.stripGap + spec.strip + spec.bottom))
-		gap:ClearAllPoints()
-		gap:SetPoint("TOPLEFT", left.holder, "TOPRIGHT", 0, 0)
-		gap:SetPoint("BOTTOMRIGHT", right.holder, "BOTTOMLEFT", 0, 0)
-		slab:SetFrameLevel(K.Scale.Root():GetFrameLevel())
-		Unfaded(slab)
-		slab:Show()
-	end
-	LayPlate(slab)
-	if not hub then
-		Slab.PlaceSides(true, cfg)
-		return true
-	end
-	local slabScale = slab:GetEffectiveScale()
-	PlaceSweeps(slab, (r2 - l1) / 2 / (Plain(slabScale) and slabScale > 0 and slabScale or 1))
-	local unit = K.Scale.Root():GetEffectiveScale()
-	if not (Plain(unit) and unit > 0) then
-		unit = 1
-	end
-	if not pinned then
-		hub:SetScale(max(0.01, min(1, (gapWidth / unit - 2 * MARGIN) / RING)))
-		hub:ClearAllPoints()
-		local lift = rise > 0 and (rise - left.holder:GetHeight() * Widgets.ScaleFactor(left.holder)) / 2 or 0
-		hub:SetPoint("CENTER", gap, "TOP", 0, Widgets.Snap(hub, lift))
-		hub:SetFrameLevel(slab:GetFrameLevel() + HUB_LIFT)
-		hub.top:SetFrameLevel(hub:GetFrameLevel() + 2)
-	end
+local function Light(cfg, pinned)
+	local hub = Slab.hub
 	Paint()
 	SizeCrest(hub)
 	PaintLevel()
@@ -985,6 +1052,138 @@ function Slab.Refresh()
 	ns.Totems.Update()
 	ns.SlabRings.Update()
 	if ns.Travel then ns.Travel.Refresh() end
+end
+
+local function Split(cfg)
+	if not Slab.frame then
+		BuildPlate()
+	end
+	local on = state.crest and not Slab.CrestOff()
+	if on and not state.built then
+		Build()
+	end
+	state.class = select(2, UnitClass("player"))
+	for key in pairs(Slab.joined or {}) do Slab.joined[key] = nil end
+	local pinned = Pinned()
+	if pinned then
+		FadeOut(Slab.frame)
+	else
+		Unfaded(Slab.frame)
+		Slab.frame:Hide()
+	end
+	state.apart = true
+	if not on then
+		HideHub()
+		Slab.PlaceSides(true, cfg)
+		return
+	end
+	local crest, hub = Slab.crest, Slab.hub
+	if pinned or not state.split and InCombatLockdown() and hub:GetNumPoints() > 0 then
+		Later()
+		Light(cfg, pinned)
+		return
+	end
+	Seat(true)
+	hub:SetScale(1)
+	hub:ClearAllPoints()
+	hub:SetPoint("CENTER", crest, "CENTER", 0, 0)
+	crest:SetFrameLevel(K.Scale.Root():GetFrameLevel())
+	hub:SetFrameLevel(crest:GetFrameLevel() + HUB_LIFT)
+	hub.top:SetFrameLevel(hub:GetFrameLevel() + 2)
+	Light(cfg)
+end
+
+function Slab.Refresh()
+	if not Slab.Active() then
+		Hide()
+		return false
+	end
+	local cfg = K.Store.Module("ActionBars")
+	state.extra = cfg.extraBarsApplied ~= "off"
+	local left, right, gapWidth, l1, r2
+	if cfg.slab ~= false then
+		left, right, gapWidth, l1, r2 = Slab.Pair(cfg)
+	end
+	local hold = left and state.split and InCombatLockdown()
+	if hold then
+		Later()
+	end
+	if not left then
+		if ns.gamepad or not (cfg.bar1.enabled == true or cfg.bar2.enabled == true) then
+			Hide()
+			if cfg.slab == false then Slab.PlaceSides(true, cfg) end
+		else
+			Split(cfg)
+		end
+		return false
+	end
+	if not Slab.frame then
+		BuildPlate()
+	end
+	local crest = state.crest and not Slab.CrestOff()
+	if crest and not state.built then
+		Build()
+	elseif not crest then
+		HideHub()
+	end
+	local slab, hub = Slab.frame, crest and Slab.hub or nil
+	state.class = select(2, UnitClass("player"))
+	state.apart = false
+	if not hold then
+		Seat(false)
+	end
+	local spec = Slab.Spec()
+	local pad = Widgets.Snap(slab, spec.pad)
+	local rise = 0
+	Slab.joined = Slab.joined or {}
+	for key in pairs(Slab.joined) do Slab.joined[key] = nil end
+	if cfg.extraBarsApplied == "rows" then
+		for i, key in ipairs({ "bar4", "bar5" }) do
+			local bar, base = ns.bars[key], i == 1 and left or right
+			if bar and bar:Shown() and not bar.holderHidden and not bar.gateHidden then
+				local l, r, t, b = Edges(bar.holder)
+				local bl, br, bt = Edges(base.holder)
+				local _, _, _, spacing = Layouts().ActionBarGrid(K.Scale.Aspect(), base.def.element, nil, STYLE)
+				local unit = K.Scale.Root():GetEffectiveScale()
+				local slack = 2 * K.Scale.Pixel(1) * unit
+				if l and abs(l - bl) <= slack and abs(r - br) <= slack and abs(b - bt - spacing * unit) <= slack then
+					Slab.joined[key], rise = true, max(rise, (t - bt) / unit)
+				end
+			end
+		end
+	end
+	local pinned, gap = Pinned(), slab.gap
+	if not pinned or faded[slab] or not slab:IsShown() then
+		slab:ClearAllPoints()
+		slab:SetPoint("TOPLEFT", left.holder, "TOPLEFT", -pad, pad + Widgets.Snap(slab, rise))
+		slab:SetPoint("BOTTOMRIGHT", right.holder, "BOTTOMRIGHT", pad, -Widgets.Snap(slab, spec.stripGap + spec.strip + spec.bottom))
+		gap:ClearAllPoints()
+		gap:SetPoint("TOPLEFT", left.holder, "TOPRIGHT", 0, 0)
+		gap:SetPoint("BOTTOMRIGHT", right.holder, "BOTTOMLEFT", 0, 0)
+		slab:SetFrameLevel(K.Scale.Root():GetFrameLevel())
+		Unfaded(slab)
+		slab:Show()
+	end
+	LayPlate(slab)
+	if not hub then
+		Slab.PlaceSides(true, cfg)
+		return true
+	end
+	local slabScale = slab:GetEffectiveScale()
+	PlaceSweeps(slab, (r2 - l1) / 2 / (Plain(slabScale) and slabScale > 0 and slabScale or 1))
+	local unit = K.Scale.Root():GetEffectiveScale()
+	if not (Plain(unit) and unit > 0) then
+		unit = 1
+	end
+	if not (hold or pinned) then
+		hub:SetScale(max(0.01, min(1, (gapWidth / unit - 2 * MARGIN) / RING)))
+		hub:ClearAllPoints()
+		local lift = rise > 0 and (rise - left.holder:GetHeight() * Widgets.ScaleFactor(left.holder)) / 2 or 0
+		hub:SetPoint("CENTER", gap, "TOP", 0, Widgets.Snap(hub, lift))
+		hub:SetFrameLevel(slab:GetFrameLevel() + HUB_LIFT)
+		hub.top:SetFrameLevel(hub:GetFrameLevel() + 2)
+	end
+	Light(cfg, pinned)
 	return true
 end
 
@@ -1038,7 +1237,7 @@ function Slab.LevelUp(level)
 	end
 end
 
-local sides, SIDE_BARS = {}, { "pet", "stance", "bar3", "bar4", "bar5" }
+local sides, SIDE_BARS = {}, { "pet", "stance", "bar1", "bar2", "bar3", "bar4", "bar5" }
 
 function Slab.PlaceSides(on, cfg)
 	local active = Slab.Active()
@@ -1050,15 +1249,17 @@ function Slab.PlaceSides(on, cfg)
 		local wanted = key == "bar3" and active and cfg.bar3.finished or key ~= "bar3" and on
 		if key == "bar4" or key == "bar5" then
 			wanted = extra and not (Slab.joined and Slab.joined[key] and Slab.frame:IsShown())
+		elseif key == "bar1" or key == "bar2" then
+			wanted = on and state.apart == true
 		end
 		if bar and wanted and not plate then
 			plate = Plate(bar.header)
 			sides[key] = plate
 		end
 		if plate then
-			local shown = wanted and bar:Shown() and not bar.holderHidden and not bar.gateHidden and not cfg[key].backing
+			local shown = wanted and bar:Shown() and not bar.holderHidden and not bar.gateHidden and not bar.headerHidden and not cfg[key].backing
 			if shown then
-				local action = key == "bar3" or key == "bar4" or key == "bar5"
+				local action = key ~= "pet" and key ~= "stance"
 				local pad = Widgets.Snap(plate, action and Slab.Spec().pad or Slab.Side().pad)
 				local vertical = pad - (key ~= "bar4" and key ~= "bar5" and K.Scale.Aspect() == "16:9" and Widgets.Border(plate) or 0)
 				plate:ClearAllPoints()
