@@ -330,12 +330,16 @@ do
 	-- The hunter's bow is the same piece with the bow in place of the glass and no ready glow; it takes Bestial Wrath from the
 	-- rail and the cooldown row, which leaves the lit hunter at the measured 5,168. Marksmanship builds Rapid Killing's arrows (5,172);
 	-- Survival's bow follows Expose Prey's window through an aura slot beside that tree's own rail seats (5,196).
+	-- The rogue's vial is the same piece again, with the vial in place of the glass: it takes the tree's great cooldown, or Vanish
+	-- before that is learned, from the rail and the cooldown row, so the lit rogue, 5,194 before it, comes to the measured 5,182 on
+	-- Combat, 5,186 on Assassination with Venom's proc and 5,190 on Subtlety with Premeditation's and Death Mark's; the lit story
+	-- learns neither tree's spell, so there the vial holds Vanish and the cooldown row builds no Vanish sigil.
 	-- Each signature pop-off the lit story knows (SlabPopoffs.lua) adds 10, its Blender sheet once in each motion face among
 	-- them, and Power Infusion's target and focus slots 16 more, each with the sheet, ring, late warning and flare the priest's own
 	-- slot has. The warlock and priest know one, and the hunter and mage none: the crest rail crowns their moments.
 	local getenv = os.getenv
 	rawset(os, "getenv", function(name) return name == "RENDER_TRACKERS" and "lit" or getenv(name) end)
-	for class, limit in pairs({ PRIEST = 4968, DRUID = 5280, SHAMAN = 4919, HUNTER = 5168, MAGE = 5021, WARLOCK = 5263 }) do
+	for class, limit in pairs({ PRIEST = 4968, DRUID = 5280, SHAMAN = 4919, HUNTER = 5168, MAGE = 5021, WARLOCK = 5263, ROGUE = 5182 }) do
 		Hud.Module("actionbars", Hud.Options({ layout = "DPS", class = class, applyPreset = true }))
 		local created = count(assert(measured))
 		assert(created <= limit and #measured._errors == 0, class .. " lit creates " .. created .. " action bar regions, over " .. limit .. "; share or defer its crest pieces")
@@ -349,6 +353,33 @@ do
 		assert(orb and orb.school == each[2] and (orb.window == true) == (tree == 3), "the lit hunter on tree " .. tree .. " shows its own bow")
 		assert(created <= each[3] and #measured._errors == 0, "HUNTER " .. each[2] .. " lit creates " .. created .. " action bar regions, over " .. each[3])
 		print("lazy regions actionbars lit HUNTER " .. each[2] .. ": " .. created)
+	end
+	-- The orb plan loads only the player's race vessel and the current tree's sheets: a cold build of each tree assigns no
+	-- other tree's poison, core, surface line or proc and no other race's vessel to any region, whatever the region count.
+	local VIAL = { Assassination = { "Cold", "Venom" }, Combat = { "Cold" }, Subtlety = { "Cold", "Premeditation", "Mark" } }
+	for _, each in ipairs({ { 1, "Assassination", 5186 }, { 2, "Combat", 5182 }, { 3, "Subtlety", 5190 } }) do
+		tree = each[1]
+		-- Drop the last build first: held beside the new one with its uncollected garbage, three rogue HUDs went past the
+		-- 4,096 MB per-file budget.
+		measured = nil
+		collectgarbage("collect")
+		local _, ns = Hud.Module("actionbars", Hud.Options({ layout = "DPS", class = "ROGUE", applyPreset = true }))
+		local created, orb = count(assert(measured)), nil
+		for _, p in pairs(ns.SlabTrackers.state.forms.crest.pieces) do orb = p.spec.key == "crestOrb" and p:IsShown() and p or orb end
+		assert(orb and orb.school == each[2], "the lit rogue on tree " .. tree .. " shows its own vial")
+		local allowed, vessels = { Frame = true, Mask = true, ["Light" .. each[2]] = true, ["Core" .. each[2]] = true, ["Meniscus" .. each[2]] = true }, {}
+		for _, name in ipairs(VIAL[each[2]]) do allowed[name] = true end
+		for _, frame in ipairs(measured._frames) do
+			for _, region in ipairs(frame._regions) do
+				local file = region._state and region._state.Texture and tostring(region._state.Texture[1] or "")
+				local vial, vessel = file and file:match("Vial[\\/](%w+)%.png$"), file and file:match("[\\/](Vessel%w+)%.png$")
+				assert(not vial or allowed[vial], "ROGUE " .. each[2] .. " loads another tree's vial sheet " .. tostring(vial))
+				if vessel then vessels[vessel] = true end
+			end
+		end
+		assert(next(vessels) and not next(vessels, next(vessels)), "ROGUE " .. each[2] .. " loads one race vessel")
+		assert(created <= each[3] and #measured._errors == 0, "ROGUE " .. each[2] .. " lit creates " .. created .. " action bar regions, over " .. each[3])
+		print("lazy regions actionbars lit ROGUE " .. each[2] .. ": " .. created)
 	end
 	tree = nil
 	rawset(os, "getenv", getenv)

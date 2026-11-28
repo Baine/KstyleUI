@@ -1,4 +1,4 @@
--- SlabOrb.lua: each class's centrepiece in the crest's opening, the mage's power orb and the hunter's bow (docs/medallions-effects.md#mage-power-orb, #hunters-bow).
+-- SlabOrb.lua: each class's centrepiece in the crest's opening, the mage's power orb, the hunter's bow and the rogue's vial (docs/medallions-effects.md#mage-power-orb, #hunters-bow, #rogues-vial).
 local _, ns = ...
 
 local K = KstyleUI
@@ -42,6 +42,22 @@ local CLASSES = {
 		fallback = { { 3045 }, { 75 } },
 		procs = {
 			{ token = "bowRapid", spells = { 415407 }, school = "Marks" },
+		},
+	},
+	ROGUE = {
+		art = "vial", overlay = "vialFrame", blend = "BLEND", mask = "vialMask", burst = "medBurstRogue", flare = HUNTER_BURST, fill = { -0.77, 0.62 },
+		levels = { spent = 2, overlay = 3, ready = 4, timer = 4, flare = 5, procs = 6 },
+		trees = {
+			{ school = "Assassination", great = { 14177 } },
+			{ school = "Combat", great = { 13750, 13877 } },
+			{ school = "Subtlety", great = { 14183 } },
+		},
+		fallback = { { 1857, 1856 }, { 5277 } },
+		procs = {
+			{ token = "vialCold", spells = { 14177 } },
+			{ token = "vialVenom", spells = { 1310703 }, school = "Assassination" },
+			{ token = "vialPremeditation", spells = { 14183 }, school = "Subtlety" },
+			{ token = "vialMark", spells = { 1316709, 1325756, 1325757, 1325758 }, unit = "target", filter = "HARMFUL|PLAYER", school = "Subtlety" },
 		},
 	},
 }
@@ -145,7 +161,7 @@ local function Path(token)
 	return (Tokens.Texture(token))
 end
 
-local function Band(p, parent, level, radius, n, of, wide)
+local function Band(p, parent, level, radius, n, of, wide, fill)
 	local bar = CreateFrame("StatusBar", nil, parent)
 	bar:SetFrameLevel(level)
 	bar:SetOrientation("VERTICAL")
@@ -153,8 +169,11 @@ local function Band(p, parent, level, radius, n, of, wide)
 	bar:GetStatusBarTexture():SetAlpha(0)
 	bar:SetMinMaxValues(0, 1)
 	bar:SetValue(0)
-	local high = of and 2 * radius / of or 2 * radius
-	local low, top = Widgets.Snap(p, -radius + (of and (n - 1) * high or 0)), Widgets.Snap(p, -radius + (of and n * high or high))
+	local from, high = -radius, of and 2 * radius / of or 2 * radius
+	if fill then
+		from, high = radius * fill[1], radius * (fill[2] - fill[1])
+	end
+	local low, top = Widgets.Snap(p, from + (of and (n - 1) * high or 0)), Widgets.Snap(p, from + (of and n * high or high))
 	bar:SetSize(Widgets.Snap(p, wide or p.light), top - low)
 	bar:SetPoint("BOTTOM", p, "CENTER", 0, low)
 	return bar
@@ -171,7 +190,7 @@ local function Clip(owner, bar, p)
 end
 
 local function Proc(p, each, level, class)
-	local spec = { feed = "aura", unit = "player", filter = "HELPFUL", spells = each.spells }
+	local spec = { feed = "aura", unit = each.unit or "player", filter = each.filter or "HELPFUL", spells = each.spells }
 	local lit = Medals.Lit(p, spec, level)
 	lit.fires = {}
 	if not each.stacks then
@@ -212,7 +231,7 @@ function Orb.Build(parent, spec, level)
 	p.add(Medals.Texture(p, "BACKGROUND", -1, "dot", "black", OPENING + COVER))
 	p.add(Medals.Texture(p, "BORDER", 0, "orbVessel" .. race, "white", OPENING * VESSEL))
 	local lit = Medals.Lit(p, spec, level + 1)
-	p.bar = Band(p, lit, level + 1, units)
+	p.bar = Band(p, lit, level + 1, units, nil, nil, nil, class.fill)
 	if spec.window then
 		local timer = Enum and Enum.StatusBarTimerDirection
 		lit:SetDurationBar(p.bar, { direction = timer and timer.RemainingTime or 1 })
@@ -234,7 +253,7 @@ function Orb.Build(parent, spec, level)
 	p.meniscus:SetSize(Widgets.Snap(p, p.light), Widgets.Snap(p, p.light / MENISCUS))
 	p.meniscus:SetPoint("CENTER", p.bar:GetStatusBarTexture(), "TOP", 0, 0)
 	local mask = p.spent:CreateMaskTexture()
-	mask:SetTexture(Path("orbMask"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	mask:SetTexture(Path(class.mask or "orbMask"), "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 	mask:SetSize(Widgets.Snap(p, 2 * units), Widgets.Snap(p, 2 * units))
 	mask:SetPoint("CENTER", p, "CENTER", 0, 0)
 	p.meniscus:AddMaskTexture(mask)
