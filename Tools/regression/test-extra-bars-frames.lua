@@ -1,4 +1,4 @@
--- test-extra-bars-frames.lua: after Medallions' Extra bars layout (Two rows or Beside) and a switch to Frames, bars 4 and 5 stand clear of each other and every other HUD element without shrinking the HUD, and Action Bars still offers Off to undo the preset (KSTY-139, found by the player's v0.3.5.1 report).
+-- test-extra-bars-frames.lua: after Medallions' Extra bars layout (Two rows, Beside or Three rows of five) and a switch to Frames, bars 4 and 5 stand clear of each other and every other HUD element without shrinking the HUD, and Action Bars still offers Off to undo the preset (KSTY-139, found by the player's v0.3.5.1 report).
 local Suite = dofile("Tools/regression/suite_env.lua")
 
 local function Clear(K, a, b)
@@ -10,7 +10,7 @@ end
 
 local checked = 0
 for _, screen in ipairs({ { 1920, 1080 }, { 3456, 2234 }, { 3440, 1440 } }) do
-	for _, kind in ipairs({ "rows", "beside" }) do
+	for _, kind in ipairs({ "rows", "beside", "fives" }) do
 		local env, K = Suite.New(nil, screen[1], screen[2], nil, function(_, K)
 			local choice = K.Setup.NewChoice()
 			choice.hudStyle, choice.layout = "medallions", "DPS"
@@ -18,7 +18,7 @@ for _, screen in ipairs({ { 1920, 1080 }, { 3456, 2234 }, { 3440, 1440 } }) do
 		end)
 		env.RunTimers()
 		local cfg = K.Store.Module("ActionBars")
-		local before4, before5 = cfg.bar4.rows, cfg.bar5.rows
+		local before4, before5, before1 = cfg.bar4.rows, cfg.bar5.rows, cfg.bar1.buttons
 		K.Options.Write("ActionBars", "extraBarsLayout", kind)
 		env.RunTimers()
 		K.Options.Write("HudStyle", "style", "frames")
@@ -26,6 +26,7 @@ for _, screen in ipairs({ { 1920, 1080 }, { 3456, 2234 }, { 3440, 1440 } }) do
 		local label = kind .. ", then Frames at " .. screen[1] .. "x" .. screen[2]
 		assert(cfg.extraBarsApplied == kind, label .. ": the preset is still applied")
 		assert(K.Scale.AppliedUserScale() >= K.Scale.MIN_USER_SCALE, label .. ": the HUD must keep its size, got " .. K.Scale.AppliedUserScale())
+		local kept = K.Scale.AppliedUserScale()
 		assert(Clear(K, "actionbars.bar4", "actionbars.bar5"), label .. ": bars 4 and 5 must not overlap")
 		for _, element in ipairs(K.Setup.Layouts.ELEMENTS) do
 			for _, bar in ipairs({ "actionbars.bar4", "actionbars.bar5" }) do
@@ -46,7 +47,8 @@ for _, screen in ipairs({ { 1920, 1080 }, { 3456, 2234 }, { 3440, 1440 } }) do
 		assert(table.concat(values, ",") == "off," .. kind, label .. ": Frames offers Off and the applied preset only, got " .. table.concat(values, ","))
 		K.Options.Write("ActionBars", "extraBarsLayout", "off")
 		env.RunTimers()
-		assert(cfg.extraBarsApplied == "off" and cfg.bar4.rows == before4 and cfg.bar5.rows == before5, label .. ": Off restores bars 4 and 5")
+		assert(kept == K.Scale.AppliedUserScale(), label .. ": the preset keeps the interface size Frames has without it, " .. K.Scale.AppliedUserScale() .. ", got " .. kept)
+		assert(cfg.extraBarsApplied == "off" and cfg.bar4.rows == before4 and cfg.bar5.rows == before5 and cfg.bar1.buttons == before1, label .. ": Off restores bars 1, 2, 4 and 5")
 		assert(Clear(K, "actionbars.bar4", "actionbars.bar5"), label .. ": restored bars 4 and 5 stand apart on the rail")
 		assert(not row.showWhen(cfg), label .. ": Frames hides the selector once nothing is left to undo")
 		assert(#env._errors + K.ErrorCount() == 0, label .. ": no Lua error")

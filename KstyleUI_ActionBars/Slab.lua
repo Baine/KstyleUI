@@ -1137,7 +1137,7 @@ function Slab.Refresh()
 	local rise = 0
 	Slab.joined = Slab.joined or {}
 	for key in pairs(Slab.joined) do Slab.joined[key] = nil end
-	if cfg.extraBarsApplied == "rows" then
+	if cfg.extraBarsApplied == "rows" or cfg.extraBarsApplied == "fives" then
 		for i, key in ipairs({ "bar4", "bar5" }) do
 			local bar, base = ns.bars[key], i == 1 and left or right
 			if bar and bar:Shown() and not bar.holderHidden and not bar.gateHidden then
@@ -1146,7 +1146,7 @@ function Slab.Refresh()
 				local _, _, _, spacing = Layouts().ActionBarGrid(K.Scale.Aspect(), base.def.element, nil, STYLE)
 				local unit = K.Scale.Root():GetEffectiveScale()
 				local slack = 2 * K.Scale.Pixel(1) * unit
-				if l and abs(l - bl) <= slack and abs(r - br) <= slack and abs(b - bt - spacing * unit) <= slack then
+				if l and abs(l - bl) <= slack and abs(r - br) <= slack and abs(b - bt - spacing * (cfg.extraBarsApplied == "fives" and base.holder:GetEffectiveScale() or unit)) <= slack then
 					Slab.joined[key], rise = true, max(rise, (t - bt) / unit)
 				end
 			end
