@@ -24,7 +24,7 @@ local CAST_EVENTS = {
 	UNIT_SPELLCAST_STOP = "clear",
 }
 local NONE = {}
-local state = { embers = {}, lates = {}, watched = {}, units = {} }
+local state = { embers = {}, lates = {}, watched = {}, units = {}, live = {} }
 Rings.state = state
 
 local function Pop(region, seconds)
@@ -310,11 +310,11 @@ local function Readable(event, unit, info)
 	if Medals.Locked() then
 		if not state.quiet then
 			state.quiet = true
-			for _, e in ipairs(state.watched) do
+			for _, e in ipairs(state.live) do
 				Quiet(e)
 			end
 		end
-		for _, e in ipairs(state.watched) do
+		for _, e in ipairs(state.live) do
 			if not ember or event == "UNIT_AURA" and unit == e.unit and Touches(e, info) or event == "PLAYER_TARGET_CHANGED" and e.unit == "target" then
 				Douse(e)
 			end
@@ -324,7 +324,7 @@ local function Readable(event, unit, info)
 	unit = event == "PLAYER_TARGET_CHANGED" and "target" or unit
 	local full, now = state.quiet ~= false or unit == nil, type(GetTime) == "function" and GetTime() or 0
 	state.quiet = false
-	for _, e in ipairs(state.watched) do
+	for _, e in ipairs(state.live) do
 		if not (e.piece:IsVisible() and (ember or e.piece.recall)) then
 			Quiet(e)
 			Douse(e)
@@ -507,25 +507,34 @@ local function Member(unit)
 	return unit:find("^party%d") ~= nil or unit:find("^raid%d") ~= nil
 end
 
-local function Listen(cast, spark)
-	local ember, swing = state.enabled and (EmberOn() or Calls()) and next(state.units) ~= nil, state.enabled and MELEE_FORMS and ns.Config("crestSwing") ~= false
-	local units, members, picked = {}, {}, {}
-	for unit in pairs(ember and state.units or NONE) do
-		if not Member(unit) then
-			units[#units + 1] = unit
-		end
-	end
+local function Listen()
+	local cast, spark = state.cast == true, state.spark == true
+	local ember, swing = state.enabled and (EmberOn() or Calls()), state.enabled and MELEE_FORMS and ns.Config("crestSwing") ~= false and Trackers.state.form ~= nil
+	local live, alive, units, members, picked = {}, {}, {}, {}, {}
 	for _, e in ipairs(ember and state.watched or NONE) do
-		if Member(e.unit) and not picked[e.unit] and (e.piece.top or e.piece):IsVisible() then
-			picked[e.unit] = true
-			members[#members + 1] = e.unit
+		local member = Member(e.unit)
+		if Medals.Live(e.piece) and (not member or (e.piece.top or e.piece):IsVisible()) then
+			live[#live + 1], alive[e] = e, true
+			if not picked[e.unit] then
+				picked[e.unit] = true
+				local list = member and members or units
+				list[#list + 1] = e.unit
+			end
 		end
 	end
+	for _, e in ipairs(state.live) do
+		if not alive[e] then
+			Quiet(e)
+			Douse(e)
+		end
+	end
+	state.live = live
+	ember = ember and live[1] ~= nil
 	table.sort(units)
 	table.sort(members)
-	local key = table.concat({ tostring(state.enabled), tostring(cast), tostring(spark), tostring(ember), tostring(swing), table.concat(members, " ") }, ",")
+	local key = table.concat({ tostring(state.enabled), tostring(cast), tostring(spark), tostring(ember), tostring(swing), table.concat(units, " "), table.concat(members, " ") }, ",")
 	if state.listening == key then
-		return
+		return false
 	end
 	state.listening = key
 	local Events = K.Events
@@ -536,7 +545,7 @@ local function Listen(cast, spark)
 	end
 	state.pairs = 0
 	if not state.enabled then
-		return
+		return false
 	end
 	Events.Register(OWNER, "PLAYER_REGEN_ENABLED", Rings.Update)
 	Events.Register(OWNER, "ADDON_RESTRICTION_STATE_CHANGED", Rings.Update)
@@ -551,7 +560,9 @@ local function Listen(cast, spark)
 			state.pairs = state.pairs + 1
 			Events.RegisterUnit(OWNER .. ".Group" .. state.pairs, "UNIT_AURA", Readable, members[i], members[i + 1])
 		end
-		Events.Register(OWNER, "PLAYER_TARGET_CHANGED", Readable)
+		if picked.target then
+			Events.Register(OWNER, "PLAYER_TARGET_CHANGED", Readable)
+		end
 		Events.Register(OWNER, "PLAYER_REGEN_DISABLED", Readable)
 	end
 	if swing then
@@ -563,6 +574,13 @@ local function Listen(cast, spark)
 	if spark then
 		Events.Register(OWNER, "SPELL_UPDATE_COOLDOWN", Gcd)
 	end
+	return true
+end
+
+function Rings.Relisten()
+	if Listen() then
+		Readable()
+	end
 end
 
 function Rings.Update()
@@ -573,7 +591,8 @@ function Rings.Update()
 		state.piece = Build(hub)
 	end
 	local p = state.piece
-	Listen(cast and p ~= nil, spark and p ~= nil)
+	state.cast, state.spark = cast and p ~= nil, spark and p ~= nil
+	Listen()
 	if p then
 		if hub and not Medals.Locked() then
 			Medals.Place(p, hub, 0, 0)
