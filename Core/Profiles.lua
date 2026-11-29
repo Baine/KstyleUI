@@ -37,8 +37,15 @@ function Profiles.Backup(label, source)
 	local names, name, i = K.API:GetProfileKeys(), label, 1
 	while names[name] do i = i + 1; name = label .. " " .. i end
 	local ok, why = Store.CopyProfile(source or Store.ProfileName(), name)
-	if ok then Store.Account().restoreProfile = name end
+	if ok then
+		local account = Store.Account()
+		account.restoreProfile, account.editModeBackup, account.restoreCharacters = name, nil, nil
+	end
 	return ok, ok and name or why
+end
+
+function Profiles.RestorePoint()
+	return Store.Data().profiles[Store.Account().restoreProfile]
 end
 
 function Profiles.Restore()
@@ -287,6 +294,7 @@ function Profiles.Preview(text, scope, includeLayout, extras)
 end
 
 local function ImportEditMode(chunks, name)
+	local backup = Profiles.RestorePoint()
 	K.Combat.Queue(function()
 		local all, active = EditModeLayouts()
 		local api, types = C_EditMode, Enum and Enum.EditModeLayoutType
@@ -295,7 +303,7 @@ local function ImportEditMode(chunks, name)
 		end
 		local ok, layout = pcall(api.ConvertStringToLayoutInfo, table.concat(chunks))
 		if not ok or type(layout) ~= "table" then return K.Print(L["Edit Mode did not take the shared layout."]) end
-		if Store.Module("ProfileTools").backups then
+		if Store.Module("ProfileTools").backups and backup and backup == Profiles.RestorePoint() then
 			Store.Account().editModeBackup = { name = L["Before import"], profile = Store.Account().restoreProfile, layouts = Copy(all), activeLayout = active }
 		end
 		layout.layoutName, layout.layoutType = ("KstyleUI " .. name):sub(1, 32), types.Account
