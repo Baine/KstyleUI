@@ -1276,11 +1276,39 @@ end
 
 Widgets.Refollow = Refollow
 
+local function AskedSide(value, set, asked)
+	if not IsSecret(value) and type(value) == "number" and abs(value - set) < 1e-6 then
+		return asked
+	end
+	return nil
+end
+
+local function Asked(region, record)
+	local size = record and record.size
+	if not size then
+		return nil
+	end
+	local w, h = AskedSide(region:GetWidth(), size[3], size[1]), AskedSide(region:GetHeight(), size[4], size[2])
+	if w and h then
+		return w, h
+	end
+	return nil
+end
+
+function Widgets.TakeSize(region)
+	local record = helped[region]
+	local size = record and record.size
+	if not size then
+		return nil, nil
+	end
+	record.size = nil
+	return AskedSide(region:GetWidth(), size[3], size[1]), AskedSide(region:GetHeight(), size[4], size[2])
+end
+
 local function PlaceRecorded(region, record)
-	local size = record.size
-	local w, h = region:GetWidth(), region:GetHeight()
-	if size and not IsSecret(w) and not IsSecret(h) and type(w) == "number" and type(h) == "number" and abs(w - size[3]) < 1e-6 and abs(h - size[4]) < 1e-6 then
-		Widgets.Size(region, size[1], size[2])
+	local aw, ah = Asked(region, record)
+	if aw then
+		Widgets.Size(region, aw, ah)
 	end
 	local fill = record.fill
 	if fill and Anchored(region, "TOPLEFT", fill[1], "TOPLEFT", fill[6], fill[7]) and Anchored(region, "BOTTOMRIGHT", fill[1], "BOTTOMRIGHT", fill[8], fill[9]) then

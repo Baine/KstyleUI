@@ -78,7 +78,7 @@ Verification: `test-core-parity-round1`, `test-core-parity-round1-review` (the r
 | `Calm.lua` | `Layout.Calm`: the combat calm, which rests the idle lines at 30%, the readout card at a legible 65%, dims the cards you read to 75% and the story card (tracker and guide) only to 90% in combat |
 | `Rest.lua` | `Layout.Rest`: the Medallions leave-combat dim of the secondary unit frames, and the clean screen at rest ([below](#the-clean-screen-at-rest)) |
 
-Tests: `Tools/regression/test-layout.lua` (maths, snapping, resize clamping, history, shown rules), `test-layout-service.lua` (the registry against the stubs), `test-layout-hover.lua` (the mouseover rule over content Layout cannot hook), `test-layout-mode.lua` (the screen, driven like a player), `test-layout-calm.lua` (the combat calm) and `test-layout-rest.lua` (the clean screen at rest).
+Tests: `Tools/regression/test-layout.lua` (maths, snapping, resize clamping, history, shown rules), `test-layout-service.lua` (the registry against the stubs), `test-layout-scale-round-trip.lua` (a scale away from 1 and back keeps an element's pixels and place), `test-layout-hover.lua` (the mouseover rule over content Layout cannot hook), `test-layout-mode.lua` (the screen, driven like a player), `test-layout-calm.lua` (the combat calm) and `test-layout-rest.lua` (the clean screen at rest).
 
 ## The clean screen at rest
 
@@ -199,6 +199,14 @@ Layout applies every position and size in whole physical pixels on every screen.
 3. Converts back to offsets from the same anchor, divided by the frame's scale, because `SetPoint` offsets are in the frame's own units.
 
 A resizable element's width and height snap so that size times scale is a whole number of pixels. Layout applies everything again on `ScaleChanged`, so a move to another monitor or a new size setting keeps every edge on a pixel. A `ProfileChanged` re-applies the new profile's layout.
+
+An element Layout does not size snaps the same way, from the size its owner asked for rather than the size Layout's last snap left, so a scale edit and its undo, a scale away from 1 and back, or an interface size change and back return it to the same pixels and place. Snapping the last snap again rounded each step once more: the Medallions Crest element at 1280x720 stood 99 pixels wide, 100 after its scale went to 0.5 and back to 1, and with the bars split, a run of 21 edits in the render scene that each ended at its starting scale left it three pixels smaller. The owner's size is, in order:
+
+1. What `Widgets.Size` was asked for, side by side: each side the frame still has at the size the kit gave it keeps the kit's request, so an owner that asks the kit for a size and then sets only the width keeps the asked height. Layout takes the request over with `Widgets.TakeSize`, and the kit forgets it either way. Kept, it went wrong twice: the kit snapped it again at each scale when Layout restyled the element (`Widgets.PlaceAgain`), so at 3840x2160 the crest stood 593 pixels at scale 2 and came back to 297 instead of 296; and a plain `SetSize` that happened to match the kit's size from before a rescale read as the kit's old request, so 158.4 units set at scale 1.3 stood 128 pixels instead of 129.
+2. Otherwise, for each side the kit's request does not cover: a side that still has the size Layout's last snap left (`snapWidth`, `snapHeight` on the element) keeps the owner's size that snap came from (`ownWidth`, `ownHeight`), within a thousandth of a pixel, the margin Layout's `OnSizeChanged` hook already allows a size on the grid. An owner that sets only the width at half scale keeps its height: the crest comes back to 99 pixels tall, not the 98 its half-scale 49 would give.
+3. Any other side takes the frame's size now: the owner set a new one, and Layout remembers it. A size the owner sets while the element is scaled is the size the element keeps at every other scale.
+
+An element's owner may also set a size Layout's snap already left, which Layout cannot tell apart from its own; both snap to the same pixels at that scale.
 
 ## Shown rules and opacity
 
