@@ -316,6 +316,7 @@ end
 
 local elements, order = {}, {}
 local links = {}
+local presetLinked = {}
 local RefreshLinks
 local byFrame = setmetatable({}, { __mode = "k" })
 local showHooked = setmetatable({}, { __mode = "k" })
@@ -531,6 +532,29 @@ function Layout.SideOptions()
 	return sideOptions
 end
 
+local function Leads(from, key)
+	for _ = 1, 32 do
+		if from == key then return true end
+		local at = elements[from]
+		from = at and at.settings.attachTo
+		if IsSecret(from) or type(from) ~= "string" or from == "" then return false end
+	end
+	return true
+end
+
+local function Cleared(el, left, bottom, w, h)
+	local key = el.clear
+	if (Entry(el.key) or {}).attachTo or not elements[key] then return bottom end
+	local saved = Entry(key)
+	if not (saved and (saved.anchor or saved.x or saved.y)) or Leads(key, el.key) then return bottom end
+	local cl, cb, cw, ch = Layout.Rect(key)
+	local pad = el.clearPad
+	if cl and left - pad < cl + cw and cl < left + w + pad and bottom - pad < cb + ch and cb < bottom + h + pad then
+		return cb + ch + pad + el.clearGap
+	end
+	return bottom
+end
+
 local function LinkedRect(el, w, h, offset)
 	local target = LinkTarget(el)
 	if not target then return end
@@ -547,10 +571,12 @@ local function LinkedRect(el, w, h, offset)
 	local s = SIDES[el.settings.side]
 	local side, along = s[1], s[2]
 	offset = offset or el.settings.offset
-	if side == "above" then return l + (tw - w) * along, b + th + offset, side end
-	if side == "below" then return l + (tw - w) * along, b - h - offset, side end
-	if side == "left" then return l - w - offset, b + (th - h) * along, side end
-	return l + tw + offset, b + (th - h) * along, side
+	if side == "above" then l, b = l + (tw - w) * along, b + th + offset
+	elseif side == "below" then l, b = l + (tw - w) * along, b - h - offset
+	elseif side == "left" then l, b = l - w - offset, b + (th - h) * along
+	else l, b = l + tw + offset, b + (th - h) * along end
+	if el.clear then b = Cleared(el, l, b, w, h) end
+	return l, b, side
 end
 
 local MATCH = { width = "matchWidth", height = "matchHeight" }
@@ -602,6 +628,24 @@ local function Band(el, d)
 	return d
 end
 
+local function PresetLink(key, style, layouts)
+	local entry = Entry(key)
+	if entry and entry.attachTo ~= nil then return entry.attachTo end
+	local over = layouts.Style(Layout.Setting("preset"), key, style)
+	local place = over and over.attachTo and Entry(style .. ":" .. key)
+	return over and not (place and place.anchor) and over.attachTo or nil
+end
+
+local function PresetLoops(key, target, style, layouts)
+	local seen = {}
+	while not IsSecret(target) and type(target) == "string" and target ~= "" and not seen[target] do
+		if target == key then return true end
+		seen[target] = true
+		target = PresetLink(target, style, layouts)
+	end
+	return false
+end
+
 local function StyleDefault(el)
 	local d = Copy(el.base)
 	local position = el.opts.defaultPosition and el.opts.defaultPosition()
@@ -620,7 +664,8 @@ local function StyleDefault(el)
 		end
 	end
 	el.style = over and style or nil
-	el.styled, el.presetLink = {}, nil
+	el.styled, el.presetLink, el.clear = {}, nil, nil
+	presetLinked[el.key] = over and over.attachTo and el or nil
 	if over then
 		for field, always in pairs(STYLED) do
 			local opt = STYLED_OPT[field]
@@ -631,9 +676,10 @@ local function StyleDefault(el)
 			el.styled[field] = always or applies or nil
 		end
 		local saved = over.attachTo and Entry(style .. ":" .. el.key)
-		el.presetLink = over.attachTo and not (saved and saved.anchor) or nil
+		el.presetLink = over.attachTo and not (saved and saved.anchor) and not PresetLoops(el.key, over.attachTo, style, layouts) or nil
 		if el.presetLink then
 			d.attachTo, d.side, d.offset = over.attachTo, over.side, over.offset
+			el.clear, el.clearPad, el.clearGap = over.clear, over.clearPad or 0, over.clearGap or 0
 		end
 		Aspect(el, d, style)
 	end
@@ -1131,7 +1177,7 @@ local refreshing = {}
 function RefreshLinks(key)
 	for _, el in pairs(links) do
 		local s = el.settings
-		if (s.attachTo == key and Layout.CanAttach(el.key, key) or s.link and (s.link.width == key or s.link.height == key)) and not refreshing[el] then
+		if (s.attachTo == key and Layout.CanAttach(el.key, key) or el.clear == key or s.link and (s.link.width == key or s.link.height == key)) and not refreshing[el] then
 			refreshing[el] = true
 			Apply(el)
 			refreshing[el] = nil
@@ -1260,6 +1306,16 @@ end
 
 local function Changed(el)
 	Resolve(el)
+	for _, other in pairs(presetLinked) do
+		local linked = other.presetLink
+		if other ~= el then
+			Resolve(other)
+			if other.presetLink ~= linked then
+				Apply(other)
+				if state.active then Mode("Changed", other.key) end
+			end
+		end
+	end
 	UpdateEvents()
 	Apply(el)
 	if el.key == "databars.strip" and TopInset() ~= state.topInset then ApplyAll() end
