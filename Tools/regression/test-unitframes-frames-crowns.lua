@@ -13,6 +13,41 @@ local SPEC = {
 	PALADIN = { art = "PipShard", count = 5, unit = "player", known = 20049, aura = 20050 },
 }
 local ORDER = { "WARRIOR", "PRIEST", "MAGE", "HUNTER", "DRUID", "SHAMAN", "PALADIN" }
+-- Each crown's upright aura sheet (Core/Tokens.lua auraPip<Name>90; the hunter's is the arrow figure's, the paladin's the
+-- shard in holy light).
+local SHEETS = { WARRIOR = "Auras\\Pips\\Banner90", PRIEST = "Auras\\Pips\\Candle90", MAGE = "Auras\\Pips\\Shard90", HUNTER = "Auras\\Figures\\Arrow90",
+	DRUID = "Auras\\Pips\\Talon90", SHAMAN = "Auras\\Pips\\Storm90", PALADIN = "Auras\\Pips\\ShardHoly90" }
+
+-- The target debuffs the crowns read by name with their filter (Sunder Armor's ranks share one name; 20243 is Devastate's own).
+local NAMES = { [7386] = "Sunder Armor", [7405] = "Sunder Armor", [8380] = "Sunder Armor", [11596] = "Sunder Armor", [11597] = "Sunder Armor",
+	[20243] = "Devastate", [15258] = "Shadow Weaving", [1328617] = "Lacerate", [1328616] = "Lacerate", [414644] = "Lacerate",
+	[1235826] = "Lacerate", [1235827] = "Lacerate" }
+local function Names(e)
+	local base = e.C_Spell.GetSpellName
+	e.C_Spell.GetSpellName = function(id) return NAMES[id] or base(id) end
+end
+
+-- AGENTS.md, Draw on first show: in game a texture anchored while hidden read IsRectValid false and was not drawn when it
+-- showed, so every shown texture of each piece and of its aura's copies is walked. The maximum's glow is not walked yet.
+local function Undrawn(frame, into)
+	for _, region in ipairs({ frame:GetRegions() }) do
+		if region:IsVisible() and region:GetObjectType() == "Texture" and not region:IsRectValid() then into[#into + 1] = region end
+	end
+	for _, child in ipairs({ frame:GetChildren() }) do
+		if child:IsVisible() then Undrawn(child, into) end
+	end
+	return into
+end
+
+local function Pieces(crown)
+	local into = {}
+	for _, p in ipairs(crown.pips) do
+		Undrawn(p.frame, into)
+		for _, bar in ipairs(p.aura.bars) do Undrawn(bar, into) end
+		if p.aura.lit:IsVisible() then Undrawn(p.aura.lit, into) end
+	end
+	return into
+end
 
 local function New(class, opts)
 	opts = opts or {}
@@ -29,12 +64,8 @@ local function New(class, opts)
 			player.powerType, player.powerToken = class == "DRUID" and 1 or class == "ROGUE" and 3 or 0, class == "DRUID" and "RAGE" or "MANA"
 			e.C_SpellBook = e.C_SpellBook or {}
 			e.C_SpellBook.IsSpellKnown = function(id) return opts.known ~= false and SPEC[class] and id == SPEC[class].known end
-			e.C_UnitAuras = e.C_UnitAuras or {}
-			e.C_UnitAuras.GetPlayerAuraBySpellID = function(id)
-				for _, a in ipairs(e._slotAuras.player or {}) do
-					if a.id == id then return { spellId = id, applications = a.count } end
-				end
-			end
+			Names(e)
+			Slots.Readings(e)
 			if opts.setup then opts.setup(e) end
 		end,
 	})
@@ -80,6 +111,16 @@ for _, class in ipairs(ORDER) do
 	local R, P = ns.Resource.state, ns.Pips.state
 	local crown = P.crown
 	assert(R.fed and crown and #crown.pips == spec.count, class .. ": the Frames row holds a fed crown of " .. spec.count)
+	local function Loops()
+		local undrawn = Pieces(crown)
+		assert(#undrawn == 0, class .. ": " .. #undrawn .. " shown row textures have an invalid rect and are not drawn, the first " .. tostring(undrawn[1] and undrawn[1]:GetTexture()))
+		local lit = 0
+		for _, p in ipairs(crown.pips) do
+			if p.aura.loop:IsPlaying() then lit = lit + 1 end
+		end
+		return lit
+	end
+	assert(Loops() == 0, class .. ": on its first show the dormant row draws every texture")
 	assert(R.content:IsShown() and crown.holder:IsShown() and K.Layout.Live("unitframes.resource"), class .. ": the row shows and has a mover")
 	for i, pip in ipairs(R.pips) do
 		assert(not pip:IsShown(), class .. ": plain pip " .. i .. " stays hidden")
@@ -87,13 +128,10 @@ for _, class in ipairs(ORDER) do
 	local n = spec.count
 	for i, p in ipairs(crown.pips) do
 		assert(tostring(W.LastCall(p.steel, "SetTexture")[1]):find(spec.art .. "Steel90.png", 1, true), class .. " piece " .. i .. " is upright dormant steel")
-		if class == "HUNTER" then
-			-- The aura plan: under Frames too a hunter's arrow burns as the upright arrow figure's aura.
-			assert(tostring(W.LastCall(p.aura.moving, "SetTexture")[1]):find("Auras\\Figures\\Arrow90.png", 1, true), "hunter arrow " .. i .. " burns the upright arrow's aura")
-			assert(not p.aura.loop:IsPlaying(), "and with no stack held its loop waits")
-		else
-			assert(tostring(W.LastCall(p.blade, "SetStatusBarTexture")[1]):find(spec.art .. "90.png", 1, true), class .. " piece " .. i .. " lights its upright art")
-		end
+		-- The crown pip auras: under Frames too every crown's piece burns its upright figure's aura over its art drawn black.
+		assert(tostring(W.LastCall(p.aura.moving, "SetTexture")[1]):find(SHEETS[class] .. ".png", 1, true), class .. " piece " .. i .. " burns its upright figure's aura")
+		assert(not p.aura.loop:IsPlaying(), class .. ": and with no stack held its loop waits")
+		assert(tostring(W.LastCall(p.blade, "SetStatusBarTexture")[1]):find(spec.art .. "90.png", 1, true), class .. " piece " .. i .. " lights its upright art")
 		assert(math.abs(p.frame:GetWidth() - (class == "DRUID" and claw or dagger)) < 1e-6, class .. " piece " .. i .. " is the size of the combo pieces")
 		local point, anchor, rel, x, y = p.frame:GetPoint(1)
 		local mirror = select(4, crown.pips[n + 1 - i].frame:GetPoint(1))
@@ -120,6 +158,11 @@ for _, class in ipairs(ORDER) do
 	local aura = { id = spec.aura, count = 1, harmful = spec.unit == "target", mine = true }
 	Slots.Set(env, spec.unit, { aura })
 	assert(Lit(env, crown.pips[1]) and not Lit(env, crown.pips[2]), class .. ": one stack lights one piece")
+	-- The engine shows the piece's aura before the addon hears UNIT_AURA, so its first show draws without the event.
+	local first = Pieces(crown)
+	assert(#first == 0, class .. ": the first lit piece's aura draws on its first show, before UNIT_AURA, but " .. tostring(first[1] and first[1]:GetTexture()) .. " does not")
+	env.FireEvent("UNIT_AURA", spec.unit, {})
+	assert(Loops() == 1, class .. ": the event burns the first lit piece")
 	assert(not crown.max:IsShown(), class .. ": below the maximum the row does not glow")
 	local function Warmth(i)
 		local slot = crown.container._slots["heat" .. i]
@@ -135,12 +178,14 @@ for _, class in ipairs(ORDER) do
 	end
 	aura.count = n
 	Slots.Set(env, spec.unit, { aura })
-	if class == "HUNTER" then
-		env.FireEvent("UNIT_AURA", "player", {})
-		for i, p in ipairs(crown.pips) do
-			assert(p.aura.loop:IsPlaying() and p.aura.lit:IsShown(), "at Full under Frames three stacks burn hunter arrow " .. i)
-		end
+	env.FireEvent("UNIT_AURA", spec.unit, {})
+	for i, p in ipairs(crown.pips) do
+		assert(p.aura.loop:IsPlaying() and p.aura.lit:IsShown(), class .. ": at Full under Frames the maximum burns piece " .. i)
 	end
+	K.Options.Write("Medallions", "motion", "calm")
+	assert(not crown.pips[1].aura.loop:IsPlaying() and crown.pips[1].aura.gate:GetAlpha() == 1, class .. ": Calm shows the still frame")
+	K.Options.Write("Medallions", "motion", "full")
+	assert(crown.pips[1].aura.loop:IsPlaying(), class .. ": back to Full it burns")
 	for i, p in ipairs(crown.pips) do
 		assert(Lit(env, p) and env.issecretvalue(W.LastCall(p.blade, "SetValue")[1]), class .. " piece " .. i .. " lights from the game's secret count")
 	end
@@ -162,6 +207,25 @@ for _, class in ipairs(ORDER) do
 	K.Options.Write("Medallions", "motion", "full")
 	Slots.Set(env, spec.unit, nil)
 	assert(not Lit(env, crown.pips[1]) and crown.pips[1].frame:IsShown(), class .. ": a lost aura leaves the dormant row")
+	aura.count = 3
+	Slots.Set(env, spec.unit, { aura })
+	env.FireEvent("UNIT_AURA", spec.unit, {})
+	assert(Loops() == 3, class .. ": three stacks burn three pieces")
+	R.content:Hide()
+	R.content:Show()
+	assert(Loops() == 3, class .. ": shown again, the three lit pieces draw and burn")
+	-- A new target arrives with only PLAYER_TARGET_CHANGED: its auras are already the engine's, with no UNIT_AURA for it.
+	if spec.unit == "target" then
+		Slots.Set(env, "target", nil)
+	end
+	env.SetTarget(true)
+	assert(Loops() == (spec.unit == "target" and 0 or 3), class .. ": a switch to a target without the stacks burns " .. (spec.unit == "target" and "none" or "the player's three still"))
+	Slots.Set(env, spec.unit, { aura })
+	env.SetTarget(true)
+	assert(Loops() == 3, class .. ": back on a target with three stacks, the three burn again")
+	Slots.Set(env, spec.unit, nil)
+	env.FireEvent("UNIT_AURA", spec.unit, {})
+	assert(Loops() == 0, class .. ": the aura gone, nothing burns")
 
 	local target = Listening(env, "PLAYER_TARGET_CHANGED")
 	K.Options.Write("UnitFrames", "resource.classPips", false)
@@ -177,6 +241,30 @@ for _, class in ipairs(ORDER) do
 	env.RunTimers()
 	assert(R.fed and crown.holder:IsShown(), class .. ": Frames brings it back")
 	Clean(env, K, class)
+
+	-- A row whose auras go secret before any stack shows its still copies first while it may not anchor them, so the
+	-- restriction's end is what anchors them again.
+	local secret = false
+	local senv, SK, sns = New(class, { setup = function(e)
+		e.C_Secrets = e.C_Secrets or {}
+		e.C_Secrets.ShouldAurasBeSecret = function() return secret end
+	end })
+	local scrown = sns.Pips.state.crown
+	secret = true
+	senv.FireEvent("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+	aura.count = 3
+	Slots.Set(senv, spec.unit, { aura })
+	senv.FireEvent("UNIT_AURA", spec.unit, {})
+	-- The engine's aura buttons are forbidden to addon code while auras are secret, so the stub's own fields are read.
+	local node = scrown.pips[3].aura.still
+	while node and rawget(node, "_shown") do node = rawget(node, "_parent") end
+	assert(node == nil and rawget(scrown.pips[3].aura.still, "_rectInvalid"), class .. ": under secret auras the third piece first shows its still copy, not yet anchored")
+	secret = false
+	senv.FireEvent("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+	local undrawn = Pieces(scrown)
+	assert(#undrawn == 0, class .. ": once the restriction ends " .. #undrawn .. " shown row textures still have an invalid rect, the first " .. tostring(undrawn[1] and undrawn[1]:GetTexture()))
+	assert(scrown.pips[3].aura.loop:IsPlaying() and not (scrown.pips[4] and scrown.pips[4].aura.loop:IsPlaying()), class .. ": and its three held stacks burn")
+	Clean(senv, SK, class .. " row first shown under secret auras")
 
 	local menv, MK, mns = New(class, { style = "medallions" })
 	assert(not mns.Resource.state.fed and next(mns.Pips.state.fed) == nil, class .. ": under Medallions the unit frames build nothing")
