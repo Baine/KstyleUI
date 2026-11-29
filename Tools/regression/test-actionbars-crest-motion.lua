@@ -377,6 +377,44 @@ local function Piece(ns, key)
 	end
 end
 
+-- The warlock's soul shard and the hunter's bow plan (the orb plan's fifth and first pieces): a centrepiece that follows a window draws its fill and
+-- core on the aura feed's moving and still copies, so with Decimation, both of Apocalypse's halves, Expose Prey or a partial Vengeance running, Calm and
+-- Off chosen under hidden values leave no moving cue on screen, while the still copy of the core and of each running fire stays drawn, so the window
+-- still reads. The paladin's hammer fills a fifth per Vengeance stack (the orb plan's third piece), and two stacks stay two fifths on the still copy.
+-- Each case holds the tree and its talent, with the window's buffs up, and the stack count where the window counts stacks.
+for _, case in ipairs({ { "WARLOCK", 2, { 440873 } }, { "WARLOCK", 3, { 426311, 1293816 } }, { "HUNTER", 3, { 1310726 } }, { "PALADIN", 3, { 20050 }, 2 } }) do
+	local class, tree, buffs, count = case[1], case[2], case[3], case[4]
+	local env, K, ns = New(class, nil, function(e) e.C_SpecializationInfo = { GetSpecialization = function() return tree end } end)
+	local orb = Piece(ns, "crestOrb")
+	assert(orb and orb.window, class .. " tree " .. tree .. ": the centrepiece follows a window")
+	local auras = {}
+	for i, id in ipairs(buffs) do auras[i] = { id = id, auraInstanceID = 70 + i, start = 0, duration = 20, count = count } end
+	Slots.Set(env, "player", auras)
+	env.RunTimers()
+	for _, lit in ipairs(orb.steps or { orb.fill }) do
+		assert(lit:IsVisible(), class .. " tree " .. tree .. ": the window's fire burns before the level changes")
+	end
+	env.SetCombat(true)
+	env._aurasSecret = true
+	env.FireEvent("ADDON_RESTRICTION_STATE_CHANGED")
+	for _, level in ipairs({ "calm", "off" }) do
+		Motion(env, K, level)
+		local seen = Moving(env)
+		assert(#seen == 0, class .. " tree " .. tree .. " with its window up: at " .. level .. ", chosen under hidden values, a slot that can show still holds a moving cue from " .. tostring(seen[1]))
+		env._engine = true
+		for _, lit in ipairs({ orb.core, unpack(orb.steps or { orb }) }) do
+			local fire, what = lit.fill or lit, lit == orb.core and "core" or "fire"
+			assert(fire.still:IsVisible() and fire.still:GetEffectiveAlpha() > 0 and fire:GetEffectiveAlpha() == 0,
+				class .. " tree " .. tree .. " at " .. level .. ": the " .. what .. " shows its still copy, not its moving one")
+		end
+		if count then
+			assert(orb.bar._count == count, class .. " tree " .. tree .. " at " .. level .. ": " .. count .. " stacks still fill " .. count .. " of the bar, not " .. tostring(orb.bar._count))
+		end
+		env._engine = nil
+	end
+	assert(#env._errors == 0 and K.ErrorCount() == 0, AB.Errors(env))
+end
+
 -- Calm keeps the refresh cue as a still mark on every slot that flickers at Full: the engine holds the same part at the flicker's low alpha through the refresh window, on
 -- the ranged kit's mark, stacks, band and spire paths as on a figure. Off keeps neither.
 for _, case in ipairs({ { "HUNTER", "crestMark" }, { "HUNTER", "crestSting" }, { "WARLOCK", "crestCurse" }, { "WARLOCK", "crestDemon" }, { "SHAMAN", "crestFlameShock" } }) do
