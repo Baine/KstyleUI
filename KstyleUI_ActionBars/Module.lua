@@ -442,6 +442,10 @@ local function OnSetting(_, module, key)
 			RefreshVisuals()
 			return
 		end
+		if field == "panel" then
+			RefreshSlab()
+			return
+		end
 		local bar = ns.bars[barKey]
 		if bar then
 			bar:Apply()
