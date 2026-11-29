@@ -337,9 +337,19 @@ do
 	-- Each signature pop-off the lit story knows (SlabPopoffs.lua) adds 10, its Blender sheet once in each motion face among
 	-- them, and Power Infusion's target and focus slots 16 more, each with the sheet, ring, late warning and flare the priest's own
 	-- slot has. The warlock and priest know one, and the hunter and mage none: the crest rail crowns their moments.
+	-- The priest's, druid's and shaman's marks burn as auras too: each draws a fire and a still light over its figure in
+	-- black in place of one flat texture, with Clearcasting's leaves, Inner Fire's flames, the storm orbs and the imbue
+	-- stones' lights among them (priest 36, druid 124, shaman 36). A motion level chosen in
+	-- combat under hidden aura values has to show at once, so each lit figure also keeps a moving and a still copy of its
+	-- slot. Those copies are frames, not regions, and a figure without charges clips them straight from its slot; only a
+	-- charged piece keeps a hidden bar the game fills per charge (Inner Fire's: priest 8). A timed figure adds a bare copy
+	-- that alone shows at Off, with no refresh cue: one texture each (priest 3, druid 36, shaman 9). That takes the
+	-- priest from 4,968 to 5,015, the druid from 5,280 to 5,440 and the shaman from 4,919 to 4,964,
+	-- less the sigils of spells the lit fixture does not know, which are drawn only once learned (`Medals.Later`):
+	-- 18, 9 and 6, so 4,997, 5,431 and 4,958.
 	local getenv = os.getenv
 	rawset(os, "getenv", function(name) return name == "RENDER_TRACKERS" and "lit" or getenv(name) end)
-	for class, limit in pairs({ PRIEST = 4968, DRUID = 5280, SHAMAN = 4919, HUNTER = 5168, MAGE = 5021, WARLOCK = 5255, ROGUE = 5182 }) do
+	for class, limit in pairs({ PRIEST = 4997, DRUID = 5431, SHAMAN = 4958, HUNTER = 5168, MAGE = 5021, WARLOCK = 5255, ROGUE = 5182 }) do
 		Hud.Module("actionbars", Hud.Options({ layout = "DPS", class = class, applyPreset = true }))
 		local created = count(assert(measured))
 		assert(created <= limit and #measured._errors == 0, class .. " lit creates " .. created .. " action bar regions, over " .. limit .. "; share or defer its crest pieces")

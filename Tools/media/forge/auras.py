@@ -37,11 +37,12 @@ ROOT = HERE.parents[2]
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 
 import designs_casters as casters
+import designs_healers
 import melee_effects
 import designs_hunter
 import sigils
 from finish import load, outline, resize, save, to_lin, to_srgb
-from relief import N, Emblem, forge_lineart
+from relief import N, Emblem, forge_lineart, from_image
 
 FRAMES, MASTER, CELL, GRID = 16, 512, 128, 4
 PAD = 410                 # field padding in map pixels, so warped flame lookups past the box still read distance
@@ -61,6 +62,8 @@ EDGE = 3                  # cell pixels over which a bare figure's light fades b
 # adds its marks as it takes the kit. A mark in "white" bakes a neutral light the game tints: a racial, a potion or Sprint is
 # on every class's rail in that class's colour, and an object takes its piece's colour, which a seal's school or a picked
 # weapon changes. Every other mark's colour is the one its seat draws it in.
+# A design that returns a drawing (white on black) instead is flat line art traced where it sits, so the aura lies over
+# the flat art (designs_healers); its mark is named "Folder/Name" and bakes to Folder/Name.png.
 MARKS = {}
 NEUTRAL = "white"
 
@@ -134,6 +137,9 @@ for name, colour in (("Infusion", "schoolHoly"), ("Focus", "schoolArcane"),
                      ("Void", "schoolShadow"), ("Sweep", "schoolPhysical"), ("Veil", "schoolShadow"), ("Innervate", "schoolNature"),
                      ("Swift", "schoolNature"), ("Bolt", "schoolFrost")):
     MARKS["Pop/" + name] = ("popoffs", colour, None)
+# Power Infusion's pop-off keeps the rising arrow between two sparks its shipped sheet was baked from (sigils.RAIL's copy),
+# since the priest's crest sigil of that name became a chalice
+KEPT = {"Pop/Infusion"}
 
 
 def picture(path, mirror=False):
@@ -168,6 +174,10 @@ MARKS["FireTrapFuse"] = ("sigils", "schoolFire", "FireTrap")
 MARKS["HawkPerch"] = ("figures", "gilt", picture("Media/Textures/Medallions/Hawks/HawkSigil.png"))
 MARKS["HawkPerchMirror"] = ("figures", "gilt", picture("Media/Textures/Medallions/Hawks/HawkSigil.png", True))
 MARKS.update({f"Arrow{angle}": ("figures", "giltLit", picture(f"Media/Textures/Pips/PipArrow{angle}.png")) for angle in (105, 90, 75)})
+
+# Priest, druid and shaman: Tools/media/forge/designs_healers.py.
+MARKS.update(designs_healers.MARKS)
+
 # the amber spell fire of the approved hawk mock: dark ember to the crest's gilt to white heat
 GILT = [[0.0, "000000"], [0.06, "2a0a02"], [0.18, "a8320a"], [0.34, "f26a12"], [0.52, "ffb22e"], [0.72, "ffe39a"], [1.0, "fffdf4"]]
 
@@ -189,11 +199,12 @@ def palette(hexv):
     return [[pos, "".join(f"{int(round(v * 255)):02x}" for v in np.clip(col, 0, 1))] for pos, col in stops]
 
 
-def figure(name, kind, design, work, rail=False):
-    """The mark's figure mask and relief height in its own unit box, and whether it sits on a plate."""
-    if kind in ("sigils", "popoffs"):
+def figure(name, kind, design, work, kept=False):
+    """The mark's figure mask and relief height in its own unit box, and whether it sits on a plate; kept draws a sigil
+    from sigils.RAIL, the copy an approved sheet was baked from."""
+    if kind in ("sigils", "popoffs") and not callable(design):
         pen = sigils.Pen()
-        (sigils.RAIL if rail else sigils.GLYPHS)[design or name](pen)
+        (sigils.RAIL if kept else sigils.GLYPHS)[design or name](pen)
         e = forge_lineart(name, pen.image, work / "maps")
         return e.M, e.H, False
     if kind == "effects":
@@ -204,6 +215,10 @@ def figure(name, kind, design, work, rail=False):
         mask = alpha > threshold
         return mask, np.where(mask, 0.3 + tone, 0), False
     e = design()
+    if isinstance(e, Image.Image):
+        flat = Emblem(name)
+        flat.add(from_image(e), h=1.0, r=0.022, base=0.27)
+        return flat.M, flat.H, False
     if e.figure is not None:
         return e.figure, np.where(e.figure, e.H, 0), True
     lit = e.M if e.dark is None else e.M & ~e.dark  # a shaded mouth stays dark metal, not light
@@ -314,6 +329,7 @@ def main(argv=None):
     env = dict(os.environ)
     env.setdefault("BLENDER_USER_RESOURCES", str(work / "blender-user"))
     hexes = colours()
+    hexes.update({c: c[1:] for _, c, _ in MARKS.values() if c.startswith("#")})
     if not only or "Socket" in only:
         path = socket(work, args.blender, env, args.out)
         print(path.relative_to(args.out), hashlib.sha256(path.read_bytes()).hexdigest())
@@ -321,7 +337,7 @@ def main(argv=None):
         if only and key not in only:
             continue
         name, tag = key.split("#")[0].split("/")[-1], key.replace("#", "-").replace("/", "")
-        mask, height, seated = figure(name, kind, design, work, key.endswith("#rail"))
+        mask, height, seated = figure(name, kind, design, work, key.endswith("#rail") or key in KEPT)
         band = BANDS.get(key, 0)
         if band:
             # the rig's light rises up the frame; a strip lies on its side so its light streams back along it, and its
