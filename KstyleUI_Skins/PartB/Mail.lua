@@ -57,6 +57,9 @@ local function SendForm(frame)
 	end
 	Skin.Strip(frame, { keep = keep })
 	Kit.InputScroll(SendMailScrollFrame)
+	if type(SendMailBodyEditBox) == "table" then
+		K.Widgets.TextColor(SendMailBodyEditBox, "textEmphasis")
+	end
 	Kit.EditBox(SendMailNameEditBox)
 	Kit.EditBox(SendMailSubjectEditBox)
 	Numbered("SendMailAttachment", ATTACHMENTS, function(button)
