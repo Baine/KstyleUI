@@ -364,7 +364,7 @@ def plan_affected(tests, base):
         merge_base, changes = affected.changed_files(base)
     except (OSError, RuntimeError) as error:
         return tests, ["affected: cannot compare with {0} ({1}); running every test file".format(base, error)], None
-    chosen, notes = affected.select(tests, changes, affected.load_records())
+    chosen, notes = affected.select(tests, changes, affected.load_records(base=merge_base, changes=changes))
     lines = ["affected: {0} files changed against {1} (merge base {2})".format(len(changes), base, merge_base[:9])]
     lines += ["affected: " + note for note in notes]
     run = [test for test in tests if test in chosen]
@@ -553,6 +553,11 @@ def main(argv):
             affected.save_records(records)
         except OSError as error:
             print("affected: could not save what the tests load to {0}: {1}".format(affected.cache_path(), error))
+    if args.affected:
+        try:
+            affected.save_traced(tests, records, args.slice)
+        except OSError as error:
+            print("affected: could not save which tests ran to {0}: {1}".format(os.environ.get("KSTYLEUI_DEPS_TRACED"), error))
 
     print("slowest:")
     ranked = sorted(tests, key=lambda path: results[path]["seconds"], reverse=True)
