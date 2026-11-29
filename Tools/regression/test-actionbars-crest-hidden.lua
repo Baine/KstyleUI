@@ -16,6 +16,25 @@ local function CrestFile(owner)
 	return owner:find("^ActionBars%.Slab") ~= nil or owner:find("^ActionBars%.Travel") ~= nil or owner == "SlabEffects"
 end
 
+-- The stubs record every widget call in each object's _calls, and no check here reads that record. One class's hides
+-- and shows recorded over four million calls, 1.2 GB that took the file past its 4,096 MB memory limit on Windows, so
+-- the records of UIParent, every frame from CreateFrame and their regions, animation groups and animations point at
+-- one shared table that keeps nothing: once the crest is built, and before each measure for objects made since. Fonts
+-- from CreateFont keep theirs.
+local KEEP_NOTHING = setmetatable({}, { __newindex = function() end })
+
+local function Unrecord(object)
+	object._calls = KEEP_NOTHING
+	for _, field in ipairs({ "_regions", "_groups", "_anims" }) do
+		for _, child in ipairs(rawget(object, field) or {}) do Unrecord(child) end
+	end
+end
+
+local function StopRecording(env)
+	Unrecord(env.UIParent)
+	for _, frame in ipairs(env._frames) do Unrecord(frame) end
+end
+
 local function Start(class, known, opts)
 	local heard = {}
 	local saved = { version = 49, profiles = { Default = { HudStyle = { style = opts.style or "medallions" }, ActionBars = { crest = opts.crest ~= false } } } }
@@ -62,6 +81,7 @@ local function Start(class, known, opts)
 	AB.Enable(env, K)
 	env.FireEvent("PLAYER_ENTERING_WORLD", true, false)
 	env.RunTimers()
+	StopRecording(env)
 	return env, K, ns, heard
 end
 
@@ -74,6 +94,7 @@ end
 
 -- A hostile target comes and goes, its health changes, and auras change on it and on the player.
 local function Heard(env, heard)
+	StopRecording(env)
 	for key in pairs(heard) do heard[key] = nil end
 	env.SetTarget(true)
 	env.FireEvent("UNIT_HEALTH", "target")
@@ -86,6 +107,7 @@ end
 
 -- The target stays as it is while its health changes and auras change on it and on the player.
 local function Felt(env, heard)
+	StopRecording(env)
 	for key in pairs(heard) do heard[key] = nil end
 	env.FireEvent("UNIT_HEALTH", "target")
 	env.FireEvent("UNIT_AURA", "target")
