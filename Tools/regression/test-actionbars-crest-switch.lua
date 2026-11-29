@@ -484,7 +484,7 @@ end
 
 -- The secure totems on the crest are placed over it by coordinates, so the crest holds still under them in combat:
 -- a bar refresh or a level-up with the clear hub level off in combat leaves the crest's, its gap's and the shown
--- plate's place, scale and visibility until combat ends. The slab switched off in combat fades the plate and keeps the crest, which split bars keep (KSTY-171);
+-- plate's place, scale and visibility until combat ends, and so does the slab switched off in combat (KSTY-171 part 2);
 -- totems switched off let go of the crest, so it then hides at once.
 do
 	local env, K, ns = Start("SHAMAN", { hubNumber = false }, { setup = Shaman })
@@ -515,7 +515,7 @@ do
 	K.Options.Write("ActionBars", "slab", false)
 	ns.bars.bar1:RefreshSlab()
 	AB.W.Tick(env, 1)
-	assert(Moves() == moves and slab:GetAlpha() == 0 and hub:IsShown() and hub:GetAlpha() > 0, "a bar refresh in combat that finds the slab off fades the plate without hiding it and leaves the crest where it stands, through the wake combat started")
+	assert(Moves() == moves and slab:IsShown() and slab:GetAlpha() > 0 and hub:IsShown() and hub:GetAlpha() > 0, "the slab switched off in combat waits with the bars (KSTY-171 part 2): a bar refresh keeps the plate drawn and the crest where it stands, through the wake combat started")
 	env.SetCombat(false)
 	env.RunTimers()
 	AB.W.Tick(env, 1)

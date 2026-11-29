@@ -88,6 +88,9 @@ local defaults = {
 	tray = true,
 	useTray = true,
 	slab = true,
+	slabApplied = "unset",
+	slabPrevious = {},
+	slabSeat = {},
 	crest = true,
 	extraBarsLayout = "off",
 	extraBarsApplied = "off",
@@ -222,6 +225,82 @@ local function Copy(value)
 	return out
 end
 
+local JOIN_FIELDS = { "size", "spacing", "rows", "perRow", "orientation", "growth", "split", "reverse", "showEmpty" }
+local PLACE_FIELDS = { "anchor", "x", "y" }
+local PAIR = { "bar1", "bar2" }
+
+local function KeepPlace(entry)
+	local out = {}
+	for _, field in ipairs(PLACE_FIELDS) do out[field] = entry and entry[field] end
+	return out
+end
+
+local function Fields(cfg)
+	local out = {}
+	for _, field in ipairs(JOIN_FIELDS) do out[field] = Copy(cfg[field]) end
+	return out
+end
+
+local function Put(cfg, values)
+	for _, field in ipairs(JOIN_FIELDS) do cfg[field] = Copy(values[field]) end
+end
+
+local function Swap(settings, medallions)
+	local moved = false
+	for _, key in ipairs(PAIR) do
+		local kept, cfg = settings.slabPrevious[key], settings[key]
+		if kept and medallions and kept.own then
+			kept.settings = Fields(cfg)
+			Put(cfg, kept.own)
+			kept.own = nil
+			moved = true
+		elseif kept and not medallions and not kept.own then
+			kept.own = Fields(cfg)
+			Put(cfg, kept.settings)
+			kept.settings = nil
+			moved = true
+		end
+	end
+	return moved
+end
+
+local function Detached(cfg, share, buttons, legacy)
+	local _, _, _, _, cell, gap = K.Setup.Layouts.MedallionsGroup(K.Scale.Aspect())
+	cfg.size, cfg.spacing = cell * share, gap * share
+	if legacy then return end
+	cfg.rows, cfg.perRow, cfg.orientation, cfg.growth, cfg.split = 1, buttons, "HORIZONTAL", "RIGHTDOWN", "off"
+	cfg.reverse, cfg.showEmpty = false, true
+end
+
+local function ClearPlace(key)
+	local styled = "medallions:actionbars." .. key
+	local entry = K.Layout.Saved(styled)
+	if entry and entry.anchor then
+		for _, field in ipairs(PLACE_FIELDS) do entry[field] = nil end
+		K.Layout.Save(styled, entry)
+	end
+end
+
+local function ClearPlaces()
+	for _, key in ipairs(PAIR) do ClearPlace(key) end
+end
+
+local function Unplace(settings, key)
+	local kept = settings.slabPrevious
+	local wrote = kept[key] and kept[key].wrote
+	if not wrote or kept.layout ~= K.Layout.Identity() then return end
+	local entry = K.Layout.Saved("medallions:actionbars." .. key)
+	for _, field in ipairs(PLACE_FIELDS) do
+		if not entry or entry[field] ~= wrote[field] then return end
+	end
+	if K.Setup.Layouts.SlabSeated("actionbars." .. key, true) then
+		local seat = settings.slabSeat[key]
+		for _, field in ipairs(PLACE_FIELDS) do seat[field] = nil end
+	end
+	ClearPlace(key)
+	kept[key].wrote = nil
+end
+
 local EXTRA_BARS = { "bar1", "bar2", "bar4", "bar5" }
 
 function ns.ApplyExtraBars()
@@ -238,14 +317,24 @@ function ns.ApplyExtraBars()
 	local positions = K.Store.Layout()
 	local previous = settings.extraBarsPrevious
 	local fresh, reshaped = settings.extraBarsApplied == "off", main ~= nil
+	local held = {}
 	for _, key in ipairs(EXTRA_BARS) do
 		local element = "actionbars." .. key
 		local upper = key == "bar4" or key == "bar5"
 		if key == "bar4" then preset = layouts.ExtraBarsPreset(wanted, aspect) end
 		local fields = upper and preset or not upper and main
+		local kept = not upper and (fields or previous[key]) and settings.slabPrevious[key]
+		if kept then
+			local now = kept.own
+			if kept.settings then
+				now = Fields(settings[key])
+				Put(settings[key], kept.settings)
+			end
+			held[key] = { kept = kept, detached = now, earlier = previous[key] and previous[key].detached }
+		end
 		if fields then
 			if fresh or not previous[key] then
-				previous[key] = { settings = Copy(settings[key]) }
+				previous[key] = { settings = Copy(settings[key]), detached = held[key] and Copy(held[key].detached) }
 				if upper then previous[key].position, previous[key].styled = Copy(positions[element]), Copy(positions["medallions:" .. element]) end
 			end
 			for field, value in pairs(fields) do settings[key][field] = value end
@@ -260,6 +349,25 @@ function ns.ApplyExtraBars()
 				reshaped = true
 			end
 			previous[key] = nil
+		end
+	end
+	local grid = layouts.Grid("actionbars.bar1")
+	local share = (settings.bar1.size or grid.size) / grid.size
+	for _, key in ipairs(PAIR) do
+		local hold = held[key]
+		if hold then
+			local cfg, detached = settings[key], hold.earlier
+			if main or not detached then
+				detached = Fields(cfg)
+				Detached(detached, share, cfg.buttons)
+				if not main then Unplace(settings, key) end
+			end
+			if hold.kept.settings then
+				hold.kept.settings = Fields(cfg)
+				Put(cfg, detached)
+			else
+				hold.kept.own = detached
+			end
 		end
 	end
 	local was = settings.extraBarsApplied
@@ -291,6 +399,113 @@ function ns.ApplyExtraBars()
 	if not preset then settings.extraBarsPrevious = {} end
 	K.Callbacks.Fire("SettingChanged", "ActionBars", "extraBarsApplied", wanted, was)
 	return wanted
+end
+
+function ns.ApplyJoin(legacy)
+	local settings = K.Store.Module("ActionBars")
+	local layouts = K.Setup.Layouts
+	local medallions = K.HudStyle.Current() == "medallions"
+	local joined, applied = settings.slab ~= false, layouts.SlabJoined(settings)
+	local due = medallions and (legacy or joined ~= applied)
+	if InCombatLockdown() then
+		if due or next(settings.slabPrevious) then ns.QueueApply() return nil end
+		return false
+	end
+	local moved = Swap(settings, medallions)
+	if not due then
+		if moved then K.Callbacks.Fire("SettingChanged", "ActionBars", "slabApplied", applied) end
+		return false
+	end
+	local previous, places = settings.slabPrevious, {}
+	local layout = K.Layout.Identity()
+	local restore = joined and layout ~= nil and previous.layout == layout
+	local grid = layouts.Grid("actionbars.bar1")
+	local share = legacy and 1 or (settings.bar1.size or grid.size) / grid.size
+	if not joined and not legacy then previous.crest = ns.Slab.KeepCrest() end
+	local seated = {}
+	if not joined then
+		for _, key in ipairs(PAIR) do seated[key] = layouts.SlabSeated("actionbars." .. key) or nil end
+		previous.layout, settings.slabSeat = layout, {}
+	end
+	for _, key in ipairs(PAIR) do
+		local cfg, styled = settings[key], "medallions:actionbars." .. key
+		local kept = previous[key]
+		if joined and kept then
+			Put(cfg, kept.settings)
+			if restore then
+				local entry = K.Layout.Saved(styled) or {}
+				for _, field in ipairs(PLACE_FIELDS) do entry[field] = kept.place[field] end
+				K.Layout.Save(styled, entry)
+			end
+		elseif not joined then
+			previous[key] = { settings = Fields(cfg), place = KeepPlace(K.Layout.Saved(styled)) }
+			Detached(cfg, share, cfg.buttons, legacy)
+			if not legacy then places[key] = KeepPlace(K.Layout.Get("actionbars." .. key)) end
+		end
+	end
+	if joined then
+		settings.slabPrevious = {}
+		for _, key in ipairs(PAIR) do
+			local extra = settings.extraBarsPrevious[key]
+			if extra then extra.detached = nil end
+		end
+	end
+	settings.slabApplied = joined and "joined" or "detached"
+	K.Callbacks.Fire("SettingChanged", "ActionBars", "slabApplied", joined)
+	for key, place in pairs(places) do
+		local element = "actionbars." .. key
+		local now = K.Layout.Get(element)
+		if place.anchor and now and (now.anchor ~= place.anchor or now.x ~= place.x or now.y ~= place.y) then
+			K.Layout.Update(element, place)
+			previous[key].wrote = place
+		end
+	end
+	if next(seated) then
+		local kept = { layout = layout }
+		for key in pairs(seated) do kept[key] = layouts.SlabSeat(key) end
+		settings.slabSeat = kept
+		K.Callbacks.Fire("SettingChanged", "ActionBars", "slabApplied", false)
+	end
+	return true, joined and (restore and "restored" or "other")
+end
+
+function ns.SettleJoin(seat)
+	if not ns.running then return end
+	if InCombatLockdown() then
+		if not seat then
+			ns.settlePending = true
+			ns.QueueApply()
+		end
+		return
+	end
+	if not seat then ns.settlePending = nil end
+	if K.HudStyle.Current() ~= "medallions" then return end
+	local settings = K.Store.Module("ActionBars")
+	if seat then
+		if ns.Slab.Lined() == false then
+			if seat == "restored" then ClearPlaces() end
+			local attached = false
+			for _, key in ipairs(PAIR) do
+				local to = K.Setup.Layouts.SlabSeat(key).attachTo
+				attached = attached or to ~= nil and to ~= ""
+			end
+			if seat ~= "restored" or attached then
+				local kept = { layout = K.Layout.Identity() }
+				for _, key in ipairs(PAIR) do kept[key] = K.Setup.Layouts.SlabSeat(key) end
+				settings.slabSeat = kept
+			end
+			K.Callbacks.Fire("SettingChanged", "ActionBars", "slabApplied", true)
+		end
+		return
+	end
+	if settings.slabApplied ~= "unset" or settings.slab ~= false then return end
+	local covered = ns.Slab.Covered()
+	if covered == true then
+		ns.ApplyJoin(true)
+		return true
+	elseif covered == false then
+		settings.slabApplied = "detached"
+	end
 end
 
 function ns.ClearExtraChat()
@@ -410,7 +625,7 @@ local function BarRows(schema, def)
 	add({ type = "toggle", key = key .. ".enabled", label = L["Show this bar"], help = help })
 	if key == "bar3" then add({ type = "toggle", key = "bar3.finished", label = L["Finished third bar"], help = L["Seats bar 3 clear of the HUD, with a Medallions slab. Off restores its old place and finish."] }) end
 	if key == "bar1" or key == "bar2" then
-		add({ type = "note", label = L["The slab joins bars 1 and 2 into one row each, with fixed spacing and backing. Turn off Use the Medallions slab above to unlock buttons per row, rows, spacing, growth and split. Button size scales both sides."], showWhen = function(settings) return editing(settings) and K.HudStyle.Current() == "medallions" and settings.slab ~= false end })
+		add({ type = "note", label = L["The slab joins bars 1 and 2 into one row each, with fixed spacing and backing. Turn off Join bars 1 and 2 in the slab above to unlock buttons per row, rows, spacing, growth and split. Button size scales both sides."], showWhen = function(settings) return editing(settings) and K.HudStyle.Current() == "medallions" and settings.slab ~= false end })
 		add({ type = "note", label = L["The slab fixes button order. Turn it off above to reverse these bars."], showWhen = function(settings) return editing(settings) and K.HudStyle.Current() == "medallions" and settings.slab ~= false end })
 	end
 	add({ type = "slider", key = key .. ".buttons", label = L["Buttons"], help = L["How many buttons the bar shows."], min = 1, max = def.max, step = 1 })
@@ -506,7 +721,7 @@ function ns.Schema()
 	K.Callbacks.Register("ProfileChanged", "ActionBarsVisibility", ns.SyncVisibilities)
 	local schema = {
 		{ type = "segmented", key = "editBar", pin = true, label = L["Bar to edit"], help = L["Choose the bar the settings below change."], options = EditOptions() },
-		{ type = "toggle", key = "slab", label = L["Use the Medallions slab"], help = L["Seats bars 1 and 2 in the connected slab. Off gives both bars every arrangement option."], showWhen = function(settings) return (settings.editBar == "bar1" or settings.editBar == "bar2") and K.HudStyle.Current() == "medallions" end },
+		{ type = "toggle", key = "slab", label = L["Join bars 1 and 2 in the slab"], help = L["Off gives each bar its own panel and every arrangement option; the crest stays."], showWhen = function(settings) return (settings.editBar == "bar1" or settings.editBar == "bar2") and K.HudStyle.Current() == "medallions" end },
 		{ type = "toggle", key = "crest", label = L["Show the crest"], help = L["Shows the crest between bars 1 and 2. Off builds none; once shown, a reload frees it."], showWhen = function(settings) return (settings.editBar == "bar1" or settings.editBar == "bar2") and K.HudStyle.Current() == "medallions" and settings.slab ~= false end },
 	}
 	for _, def in ipairs(ns.BARS) do BarRows(schema, def) end

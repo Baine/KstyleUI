@@ -691,6 +691,10 @@ local function Resolve(el)
 	end
 	links[el.key] = (s.attachTo ~= "" or s.link and (s.link.width or s.link.height)) and el or nil
 	if el.key == "databars.strip" and Store.IsLoaded() and (Store.Module("DataBars").strip or {}).enabled == false then s.shown = "never" end
+	el.seated = el.style and ns.Setup.Layouts.SlabSeated(el.key) or nil
+	if el.seated and ns.Setup.Layouts.SlabJoined(Store.Module("ActionBars")) then
+		s.anchor, s.x, s.y = d.anchor, d.x, d.y
+	end
 	if el.key == "databars.strip" and ns.Setup.Layouts.DataBarDock() then
 		s.anchor, s.x, s.y, s.width, s.height = d.anchor, d.x, d.y, d.width, d.height
 	end
@@ -727,6 +731,7 @@ local function Place(el, anchor, x, y, w, h, f, pixel)
 	if state.topInset and state.topInset ~= 0 and el.key ~= "databars.strip" and anchor:match("^TOP") then y = y - state.topInset end
 	local left, bottom = G.Rect(anchor, x, y, w, h, rw, rh)
 	local linkedLeft, linkedBottom = LinkedRect(el, w, h)
+	if el.seated then linkedLeft, linkedBottom = nil, nil end
 	left, bottom = linkedLeft or left, linkedBottom or bottom
 	left, bottom = Layout.Clamp(el.key, left, bottom, w, h)
 	left, bottom = G.Align(left, pixel), G.Align(bottom, pixel)
@@ -1521,6 +1526,20 @@ function Layout.Get(key)
 	end
 end
 
+function Layout.Identity()
+	if not namedPositions then return "profile" end
+	local stamp = ns.Profiles and ns.Profiles.LayoutStamp(namedPositions)
+	return stamp and "named:" .. stamp or nil
+end
+
+function Layout.Saved(key)
+	return Copy(Entry(key))
+end
+
+function Layout.Save(key, entry)
+	WriteEntries({ [key] = entry or {} })
+end
+
 function Layout.Element(key)
 	return elements[key]
 end
@@ -1660,6 +1679,7 @@ function Layout.Rect(key)
 	local inset = state.topInset and key ~= "databars.strip" and s.anchor:match("^TOP") and state.topInset or 0
 	local left, bottom = G.Rect(s.anchor, s.x, s.y - inset, w, h, rw, rh)
 	local linkedLeft, linkedBottom = LinkedRect(el, w, h)
+	if el.seated then linkedLeft, linkedBottom = nil, nil end
 	left, bottom = linkedLeft or left, linkedBottom or bottom
 	left, bottom = Layout.Clamp(key, left, bottom, w, h)
 	return G.Align(left, pixel), G.Align(bottom, pixel), w, h

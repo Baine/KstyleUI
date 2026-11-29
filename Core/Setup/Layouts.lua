@@ -440,8 +440,44 @@ local function Untouched(cfg, grid, side)
 		and (cfg.spacing == nil or cfg.spacing == (side and -1 or grid.spacing or PITCH))
 end
 
+function Layouts.SlabJoined(saved)
+	local applied = saved.slabApplied
+	if applied == "joined" or applied == "detached" then return applied == "joined" end
+	return saved.slab ~= false
+end
+
+local SEAT_PLACE, SEAT_LINK = { "anchor", "x", "y" }, { "attachTo", "side", "offset", "link" }
+
+local function Same(a, b)
+	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+	for k, v in pairs(a) do
+		if not Same(v, b[k]) then return false end
+	end
+	for k in pairs(b) do
+		if a[k] == nil then return false end
+	end
+	return true
+end
+
+function Layouts.SlabSeat(bar)
+	local styled, plain, out = ns.Layout.Saved("medallions:actionbars." .. bar) or {}, ns.Layout.Saved("actionbars." .. bar) or {}, {}
+	for _, field in ipairs(SEAT_PLACE) do out[field] = styled[field] end
+	for _, field in ipairs(SEAT_LINK) do out[field] = plain[field] end
+	return out
+end
+
+function Layouts.SlabSeated(key, anyStyle)
+	if key ~= "actionbars.bar1" and key ~= "actionbars.bar2" or not ns.Store.IsLoaded() then return false end
+	local bars = ns.Store.Module("ActionBars")
+	local seat = bars.slabSeat
+	if type(seat) ~= "table" or seat.layout == nil or not anyStyle and ns.HudStyle.Current() ~= "medallions" then return false end
+	if seat.layout ~= ns.Layout.Identity() then return false end
+	local bar = key:match("%.(.+)$")
+	return seat[bar] ~= nil and Same(Layouts.SlabSeat(bar), seat[bar])
+end
+
 local function Grouped(saved, key, style)
-	return style == "medallions" and saved.slab ~= false and (key == "actionbars.bar1" or key == "actionbars.bar2")
+	return style == "medallions" and Layouts.SlabJoined(saved) and (key == "actionbars.bar1" or key == "actionbars.bar2")
 end
 
 local function Sized(saved, cfg, grid, key, style)
@@ -468,9 +504,9 @@ function Layouts.ActionBarGrid(class, key, cfg, style)
 	if gap < 0 then gap = style == "medallions" and side and Layouts.MEDALLIONS_SIDE.gap * size / grid.size or PITCH end
 	if Sized(saved, cfg, grid, key, style) then
 		local _, _, _, _, cell, spacing = Layouts.MedallionsGroup(class)
-		size = saved.slab ~= false and saved.bar1 and saved.bar1.size or size
+		size = Layouts.SlabJoined(saved) and saved.bar1 and saved.bar1.size or size
 		rows, perRow, gap, size = 1, count, spacing * size / grid.size, cell * size / grid.size
-	elseif saved.extraBarsApplied == "fives" and (key == "actionbars.bar1" or key == "actionbars.bar2") then
+	elseif saved.extraBarsApplied == "fives" and (key == "actionbars.bar1" or key == "actionbars.bar2") and (style ~= "medallions" or saved.slabApplied ~= "detached") then
 		local _, _, _, _, cell, spacing = Layouts.MedallionsGroup(class)
 		if cfg.spacing == nil then gap = spacing * size / grid.size end
 		size = cell * size / grid.size
@@ -506,7 +542,7 @@ end
 
 function Layouts.ActionBarSignature(style)
 	local saved = ns.Store and ns.Store.IsLoaded() and ns.Store.Module("ActionBars") or {}
-	local out = { tostring(saved.slab ~= false), tostring(saved.crest ~= false), tostring(saved.useTray ~= false), tostring(saved.trayColumn ~= false), saved.extraBarsApplied or "off" }
+	local out = { tostring(Layouts.SlabJoined(saved)), tostring(saved.crest ~= false), tostring(saved.useTray ~= false), tostring(saved.trayColumn ~= false), saved.extraBarsApplied or "off" }
 	local strip = ns.Store and ns.Store.IsLoaded() and ns.Store.Module("DataBars").strip or {}
 	out[#out + 1] = strip.placement or "rail"
 	local height = Layouts.DataBarHeight(style)
@@ -1052,7 +1088,7 @@ function Layouts.ActionBarPlace(class, name, key, style)
 	style = style or ns.HudStyle.Current()
 	if style ~= "medallions" or not (key == "actionbars.bar1" or key == "actionbars.bar2" or key == "databars.xp") then return end
 	local bars = ns.Store.IsLoaded() and ns.Store.Module("ActionBars") or {}
-	if bars.slab == false then return end
+	if not Layouts.SlabJoined(bars) then return end
 	local leftBar, rightBar = bars.bar1 or {}, bars.bar2 or {}
 	if (leftBar.buttons or 12) == 12 and (rightBar.buttons or 12) == 12 and (leftBar.size or TRAY_BUTTON) == TRAY_BUTTON then return end
 	local place = PLACES[class] and PLACES[class].medallions[key] or STYLES[style][name] and STYLES[style][name][key]
@@ -1336,7 +1372,7 @@ function Layouts.BarLift(class, key, style)
 	local function Extra(bar)
 		local count, rows, size, gap, saved, cfg, _, _, perRow = Layouts.ActionBarGrid(class, bar, nil, style)
 		if cfg.enabled == false then return 0 end
-		local grouped = style == "medallions" and saved.slab ~= false
+		local grouped = style == "medallions" and Layouts.SlabJoined(saved)
 		rows = select(2, Layouts.BarShape(count, perRow, rows, not grouped and cfg.orientation or nil))
 		return (rows - 1) * (size + gap)
 	end
@@ -1347,7 +1383,7 @@ end
 
 function Layouts.LiftSetting(module, key)
 	local field = module == "ActionBars" and key:match("^bar[12]%.(.+)$")
-	return module == "ActionBars" and (key == "slab" or field == "rows" or field == "perRow" or field == "orientation" or field == "buttons" or field == "size" or field == "spacing" or field == "enabled") or false
+	return module == "ActionBars" and (key == "slabApplied" or field == "rows" or field == "perRow" or field == "orientation" or field == "buttons" or field == "size" or field == "spacing" or field == "enabled") or false
 end
 
 function Layouts.Place(name, style, class, key, band)
@@ -1691,7 +1727,7 @@ function Layouts.PrepareFits(name, physicalWidth, physicalHeight, enabled, posit
 		if style == "medallions" and bars.extraBarsApplied == "beside" and (key == "actionbars.bar4" or key == "actionbars.bar5") then
 			local pad, point = Layouts.MEDALLIONS_SLAB.pad, OFFSETS[layout[key].anchor]
 			width, height, offsetX, offsetY = width + 2 * pad, height + 2 * pad, (2 * point[1] - 1) * pad, (2 * point[2] - 1) * pad
-		elseif bars.slab ~= false and (key == "actionbars.pet" or key == "actionbars.stance") then
+		elseif Layouts.SlabJoined(bars) and (key == "actionbars.pet" or key == "actionbars.stance") then
 			width, offsetX = width + 2 * Layouts.MEDALLIONS_SIDE.pad, (2 * OFFSETS[layout[key].anchor][1] - 1) * Layouts.MEDALLIONS_SIDE.pad
 		end
 		if key == "meters.threat" and paired then width, height = Layouts.METER_SLOT, DAMAGE_H end
@@ -1718,7 +1754,7 @@ function Layouts.PrepareFits(name, physicalWidth, physicalHeight, enabled, posit
 		end
 	end
 	state.groupHeight = groupHeight + state.hubLift
-	state.slab = bars.slab ~= false
+	state.slab = Layouts.SlabJoined(bars)
 	state.hub = bars.crest ~= false
 	state.crestY = Layouts.CrestPlace(class, name).y + Layouts.MEDALLIONS_HUB_GAP / 2
 	return state

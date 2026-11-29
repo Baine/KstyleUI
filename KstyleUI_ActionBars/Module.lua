@@ -98,8 +98,10 @@ local function ApplyAll(geometryOnly)
 		ns.QueueApply()
 		return
 	end
+	local _, seat = ns.ApplyJoin()
 	local extra = ns.ApplyExtraBars()
 	HoldSlab(function() ApplyBars(geometryOnly) end)
+	if seat then ns.SettleJoin(seat) end
 	if extra == "beside" then ns.ClearExtraChat() end
 	if ns.flyout and ns.flyout.frame then
 		local frame = ns.flyout.frame
@@ -108,6 +110,7 @@ local function ApplyAll(geometryOnly)
 	if not geometryOnly then ns.ApplyBindings() end
 	ns.Vehicle.Update()
 	ns.Slab.SyncCrest()
+	if ns.settlePending and ns.SettleJoin() then ApplyAll() end
 end
 
 function ns.QueueApply()
@@ -403,7 +406,7 @@ local function OnSetting(_, module, key)
 	if key == "extraBarsLayout" then
 		ns.QueueApply()
 		return
-	elseif key == "extraBarsApplied" then
+	elseif key == "extraBarsApplied" or key == "slabApplied" then
 		return
 	end
 	if key == "bindingHints" or key == "padGlyphs" then ns.UpdateHotkeys() end
@@ -426,7 +429,12 @@ local function OnSetting(_, module, key)
 	elseif key == "crest" then
 		ns.Slab.SyncCrest()
 		return
-	elseif key == "trayColumn" or key == "useTray" or key == "slab" or key == "safeDragging" then
+	elseif key == "slab" then
+		local settings = K.Store.Module(MODULE)
+		if settings.slabApplied == "unset" then settings.slabApplied = settings.slab == false and "joined" or "detached" end
+		ApplyAll()
+		return
+	elseif key == "trayColumn" or key == "useTray" or key == "safeDragging" then
 		ApplyAll()
 		return
 	elseif barKey and ns.BAR[barKey] then
@@ -452,11 +460,18 @@ local function OnProfile()
 	OnLayoutMode()
 	ns.Slab.SyncCrest()
 	ApplyAll()
+	if ns.SettleJoin() then ApplyAll() end
 	RefreshVisuals()
 end
 
 local function OnLayout(_, key, reason)
 	if key == "actionbars.crest" then ns.Slab.CrestMoved() end
+	local seat = (key == "actionbars.bar1" or key == "actionbars.bar2") and K.Store.Module(MODULE).slabSeat
+	if seat and seat[key:match("%.(.+)$")] and not K.Setup.Layouts.SlabSeated(key, true) then
+		seat[key:match("%.(.+)$")] = nil
+		if not (seat.bar1 or seat.bar2) then K.Store.Module(MODULE).slabSeat = {} end
+		K.Callbacks.Fire("SettingChanged", MODULE, "slabApplied", true)
+	end
 	if reason == "scale" then return end
 	for _, def in ipairs(ns.BARS) do
 		local bar = ns.bars[def.key]
@@ -549,6 +564,13 @@ local function Enable()
 	K.Callbacks.Register("ClassChanged", MODULE, ApplyAccent)
 	K.Callbacks.Register("LayoutChanged", MODULE, OnLayout)
 	K.Callbacks.Register("ScaleChanged", MODULE, function() ApplyAll(true) end)
+	K.Callbacks.Register("HudStyleChanged", MODULE, function()
+		local settings = K.Store.Module(MODULE)
+		if settings.slab == false or next(settings.slabPrevious) then
+			ApplyAll()
+			if ns.SettleJoin() then ApplyAll() end
+		end
+	end)
 	HookLayoutMode()
 	OnLayoutMode()
 	ns.Flyout.Build()
@@ -560,6 +582,7 @@ local function Enable()
 	ns.StylePossess()
 	UpdateAll()
 	ns.Slab.Enable()
+	if ns.SettleJoin() then ApplyAll() end
 	ns.Totems.SetEnabled(true)
 	ns.enabling = false
 	ns.Keybind.Enable()
