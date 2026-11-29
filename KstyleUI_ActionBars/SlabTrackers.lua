@@ -1,4 +1,4 @@
--- SlabTrackers.lua: the crest trackers' one lifecycle for every class (docs/medallions-effects.md#crest-trackers lists the API): a class registers its rows with Register, each row a piece built from SlabMedals (or its own builder) only while the class knows its spell and its switch is on, on the crest under Medallions and as a row of medals above the stance bar under Frames; the melee classes' rows live here: a warrior's Battle Shout, the opening and Enrage, a paladin's Seal, Judgement and its Judgement on the target, a rogue's Slice and Dice, Rupture and poison vials, each class's major cooldowns burning round the rim, and the warrior's, paladin's and rogue's crest rails (SlabRail.lua); a class's own feed kinds (hooks.kinds) listen only while a piece of that kind is prepared.
+-- SlabTrackers.lua: the crest trackers' one lifecycle for every class (docs/medallions-effects.md#crest-trackers lists the API): a class registers its rows with Register, each row a piece built from SlabMedals (or its own builder) only while the class knows its spell and its switch is on, on the crest under Medallions and as a row of medals above the stance bar under Frames; the melee classes' rows live here: a warrior's Battle Shout, the opening and Enrage, a paladin's Seal, Judgement and its Judgement on the target, a rogue's Slice and Dice, Rupture and poison vials, each class's major cooldowns burning round the rim, and the warrior's, paladin's and rogue's crest rails (SlabRail.lua), with Railing and RAIL_ROW for the healers' files; a class's own feed kinds (hooks.kinds) listen only while a piece of that kind is prepared.
 local _, ns = ...
 
 local K = KstyleUI
@@ -31,8 +31,10 @@ for kind, events in pairs(LUA) do
 end
 local RACIALS = ns.SlabRail.RACIALS
 local SHARED = { { spells = { 17528, 6615, 3169, 17540, 2379, 11359, 16323 }, known = {}, sigil = "Potion" } }
-for i, racial in ipairs(RACIALS) do
-	table.insert(SHARED, i, racial)
+for _, racial in ipairs(RACIALS) do
+	if racial.unit then
+		table.insert(SHARED, #SHARED, racial)
+	end
 end
 local CLASSES, HOOKS, JOINED, HOOKED = {}, {}, {}, {}
 local GATES = { "PLAYER_REGEN_ENABLED", "ADDON_RESTRICTION_STATE_CHANGED" }
@@ -714,11 +716,21 @@ local function Commit()
 end
 
 local function Railing(hooks)
-	hooks.pick, hooks.commit, hooks.rail, hooks.paint, hooks.motion = Rail.Pick, hooks.commit or Rail.Commit, hooks.rail or Rail.Holds, PaintRail, MoveRail
+	local paint, motion = hooks.paint, hooks.motion
+	hooks.pick, hooks.commit, hooks.rail = Rail.Pick, hooks.commit or Rail.Commit, hooks.rail or Rail.Holds
+	hooks.paint = paint and function(form, event, ...)
+		paint(form, event, ...)
+		PaintRail(form, event, ...)
+	end or PaintRail
+	hooks.motion = motion and function(form, ...)
+		motion(form, ...)
+		MoveRail(form)
+	end or MoveRail
 	hooks.update = Trackers.Joined(hooks.update or {}, { "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED" })
-	hooks.events = { "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN", { "UNIT_SPELLCAST_SUCCEEDED", "player" } }
+	hooks.events = Trackers.Joined(hooks.events or {}, { "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN", { "UNIT_SPELLCAST_SUCCEEDED", "player" } })
 	return hooks
 end
+Trackers.Railing, Trackers.RAIL_ROW = Railing, RAIL_ROW
 
 local CLASS = UnitClass and select(2, UnitClass("player"))
 
@@ -728,6 +740,7 @@ if CLASS == "WARRIOR" then
 	Rail.Register("WARRIOR", {
 		color = "gilt",
 		tint = true,
+		copies = true,
 		burst = "medBurstWarrior",
 		held = Orb.Expected,
 		abilities = {
@@ -817,6 +830,7 @@ if CLASS == "PALADIN" then
 	Rail.Register("PALADIN", {
 		color = "white",
 		tint = true,
+		copies = true,
 		burst = "medBurstPaladin",
 		abilities = {
 			favor = { spells = FAVOR, sigil = "Sun", unit = "player" },
@@ -907,6 +921,7 @@ if CLASS == "ROGUE" then
 	Rail.Register("ROGUE", {
 		color = "pipPriestGlow",
 		tint = true,
+		copies = true,
 		burst = "medBurstRogue",
 		abilities = {
 			rush = { spells = { 13750 }, sigil = "Rush", unit = "player" },

@@ -33,6 +33,7 @@ local RACIALS = {
 	{ key = "eluneLight", spells = { 1259799 }, sigil = "Star", race = true, unit = "player" },
 	{ key = "eureka", spells = { 1259812, 1259813, 1259817, 1259821, 1259823 }, sigil = "Gear", race = true, unit = "player" },
 	{ key = "rapidRegen", spells = { 1260270 }, sigil = "Regen", race = true, unit = "player" },
+	{ key = "warStomp", spells = { 20549 }, sigil = "Stomp", race = true, second = true },
 }
 Rail.RACIALS = RACIALS
 local RACIAL = {}
@@ -49,6 +50,9 @@ function Rail.Register(_, data)
 	data.second = {}
 	for _, key in ipairs(data.overflow or NONE) do
 		data.second[key] = true
+	end
+	for _, racial in ipairs(RACIALS) do
+		data.second[racial.key] = racial.second
 	end
 	Rail.data = data
 end
@@ -165,10 +169,12 @@ local function Order(data)
 	end
 	local picks, picked = Picked(data)
 	if next(picks) then
-		local rest, out = {}, {}
+		local rest, out, stay = {}, {}, {}
 		for _, list in ipairs({ seats, spare }) do
 			for _, key in ipairs(list) do
-				if not picked[key] then
+				if data.second[key] then
+					stay[#stay + 1] = key
+				elseif not picked[key] then
 					rest[#rest + 1] = key
 				end
 			end
@@ -197,6 +203,9 @@ local function Order(data)
 			if not filling[key] then
 				spare[#spare + 1] = key
 			end
+		end
+		for _, key in ipairs(stay) do
+			spare[#spare + 1] = key
 		end
 	end
 	local at = #spare + 1
@@ -266,7 +275,9 @@ function Rail.Choices()
 		end
 	end
 	for _, racial in ipairs(data and RACIALS or NONE) do
-		add(racial.key)
+		if not racial.second then
+			add(racial.key)
+		end
 	end
 	return out
 end
@@ -372,7 +383,7 @@ end
 local function Mark(piece, parent, layer, sublevel, seat, color, size)
 	local sigil = seat.ability.sigil
 	if sigil then
-		local own = pcall(Tokens.Texture, "rail" .. sigil)
+		local own = Data().copies and pcall(Tokens.Texture, "rail" .. sigil)
 		return piece.add(Medals.Texture(parent, layer, sublevel, (own and "rail" or "sigil") .. sigil, color, size))
 	end
 	local t = Medals.Round(parent)
@@ -393,16 +404,24 @@ local function Face(piece, parent, size, seat)
 	piece.add(Medals.Texture(parent, "OVERLAY", 0, "medRing", "white", size))
 end
 
+local function Sheet(token)
+	local found, _, _, _, _, span, tint = pcall(Tokens.Flipbook, token)
+	return found, span, tint
+end
+
 local function Baked(sigil)
 	if not sigil then
 		return nil
 	end
 	local token = "auraRail" .. sigil
-	local found, _, _, _, _, span, tint = pcall(Tokens.Flipbook, token)
+	local found, span, tint = false
+	if Data().copies then
+		found, span, tint = Sheet(token)
+	end
 	if not found then
 		local linked, _, _, _, _, aura = pcall(Tokens.Texture, "sigil" .. sigil)
 		token = linked and aura or "auraSigil" .. sigil
-		found, _, _, _, _, span, tint = pcall(Tokens.Flipbook, token)
+		found, span, tint = Sheet(token)
 	end
 	if found then
 		return token, SIGIL * span, tint
@@ -596,6 +615,32 @@ function Rail.Fold(r, seat)
 	Crown(r)
 end
 
+local function Gemmed()
+	if ns.SlabJewels.Jeweled(ns.class) then
+		return true
+	end
+	for _, row in ipairs(ns.SlabTrackers.CLASSES[ns.class] or NONE) do
+		if row.seat == "topGem" then
+			return true
+		end
+	end
+	return false
+end
+
+local function Tag(r, lit)
+	local tag = lit.timer.GetCountdownFontString and lit.timer:GetCountdownFontString()
+	if tag then
+		tag:ClearAllPoints()
+		if r.low then
+			tag:SetPoint("CENTER", lit.timer, "CENTER", 0, -CROWN * MARK_DROP)
+		elseif not Gemmed() then
+			tag:SetPoint("TOP", lit.timer, "BOTTOM", 0, -1)
+		else
+			tag:SetPoint("LEFT", lit.timer, "RIGHT", 1, 0)
+		end
+	end
+end
+
 local function Major(r, seat, ability)
 	local data = Data()
 	local size = seat.size
@@ -623,11 +668,7 @@ local function Major(r, seat, ability)
 	local turned = lit.timer.SetRotation ~= nil and pcall(lit.timer.SetRotation, lit.timer, rad(90))
 	ns.SlabRings.Head(lit.timer, 1.4)
 	lit.timer:SetHideCountdownNumbers(false)
-	local tag = lit.timer.GetCountdownFontString and lit.timer:GetCountdownFontString()
-	if tag then
-		tag:ClearAllPoints()
-		tag:SetPoint("TOP", lit.timer, "BOTTOM", 0, -1)
-	end
+	Tag(r, lit)
 	lit:SetDurationCooldown(lit.timer)
 	lit.timer:SetScript("OnCooldownDone", function()
 		Rail.Fold(r, seat)
@@ -970,6 +1011,7 @@ function Rail.Place(r, anchor)
 			r.all[#r.all + 1] = seat
 			if seat.crowned then
 				Aim(r, seat)
+				Tag(r, seat.crowned)
 			end
 		end
 	end

@@ -348,9 +348,15 @@ do
 	-- less the sigils of spells the lit fixture does not know, which are drawn only once learned (`Medals.Later`):
 	-- 18, 9 and 6, so 4,997, 5,431 and 4,958. A combo crown's five pieces each burn an aura too (Core/Widgets/ClassPip.lua),
 	-- three textures a piece, its still and burning copies and its bar's fill: the druid's 5,446 and the rogue's 5,197.
+	-- The crest rail and its second rail then came to the priest, druid and shaman, with their seats' animated sigils, less the
+	-- rim sigils and sockets the rail takes over: measured, the priest 5,009, the druid, a rail for each form, 5,482 and the shaman 4,990.
+	-- War Stomp joined the rail's racials, off the buff-only rim, and the shaman's ankh left the rail for its own stock cue. A
+	-- racial's rim sigil is now built only once the character knows it, and the lit fixture knows none of the rim's racials:
+	-- measured, the hunter, mage, warlock and rogue each shed 40 regions, the priest and shaman 50 and the druid 150. Measured: priest 4,964, druid 5,347, shaman 4,937, hunter 5,132,
+	-- mage 4,979, warlock 5,219, rogue 5,161.
 	local getenv = os.getenv
 	rawset(os, "getenv", function(name) return name == "RENDER_TRACKERS" and "lit" or getenv(name) end)
-	for class, limit in pairs({ PRIEST = 4997, DRUID = 5446, SHAMAN = 4958, HUNTER = 5168, MAGE = 5021, WARLOCK = 5255, ROGUE = 5197 }) do
+	for class, limit in pairs({ PRIEST = 4964, DRUID = 5347, SHAMAN = 4937, HUNTER = 5132, MAGE = 4979, WARLOCK = 5219, ROGUE = 5161 }) do
 		Hud.Module("actionbars", Hud.Options({ layout = "DPS", class = class, applyPreset = true }))
 		local created = count(assert(measured))
 		assert(created <= limit and #measured._errors == 0, class .. " lit creates " .. created .. " action bar regions, over " .. limit .. "; share or defer its crest pieces")

@@ -200,7 +200,7 @@ do
 	K.Options.Write("ActionBars", "crestRail", false)
 	K.Options.Write("ActionBars", "crestOrb", false)
 	local rim = Pieces(ns)[5]
-	assert(rim and rim.sigils and #rim.sigils == 17, "a rogue with Blade Flurry gets the cooldown rim: one slot for each of its seven families, the racials and the potions")
+	assert(rim and rim.sigils and #rim.sigils == 8, "a rogue with Blade Flurry gets the cooldown rim: one slot for each of its seven families and the potions, none for a racial it lacks")
 	local placed = {}
 	for _, b in ipairs(rim.sigils) do placed[#placed + 1] = b.at and b.family.sigil or nil end
 	assert(table.concat(placed, ",") == "Flurry,Evade,Potion", "only Blade Flurry, Evasion and the potions take places: " .. table.concat(placed, ","))
@@ -213,23 +213,18 @@ do
 end
 
 -- Eureka!, the gnome racial, has its own spell for each class that has it on Forever (the 71091 cooldown sets: rogue
--- 1259812, warrior 1259813, mage 1259817, warlock 1259821, priest 1259823); each one places and lights the shared Gear
--- sigil on the priest's cooldown rim, or for a class whose crest rail holds its long cooldowns, a round medal on the rail's
--- second rail.
+-- 1259812, warrior 1259813, mage 1259817, warlock 1259821, priest 1259823); each class's crest rail holds its long
+-- cooldowns, so each one stands as a round medal on the rail's second rail and lights the shared Gear sigil.
 for _, case in ipairs({ { "ROGUE", 1259812 }, { "WARRIOR", 1259813 }, { "MAGE", 1259817 }, { "WARLOCK", 1259821 }, { "PRIEST", 1259823 } }) do
 	local class, eureka = case[1], case[2]
 	local env, K, ns = New(class, { eureka })
-	local railed = class ~= "PRIEST"
 	local gear
 	for _, p in pairs(ns.SlabTrackers.state.forms.crest.pieces) do
-		for _, b in ipairs(not railed and p.sigils or {}) do
-			if b.at and b.family.sigil == "Gear" then gear = b end
-		end
-		for _, seat in ipairs(railed and p.spare or {}) do
+		for _, seat in ipairs(p.spare or {}) do
 			if seat.key == "eureka" and seat.small then gear = seat.crowned end
 		end
 	end
-	assert(gear, class .. ": Eureka! " .. eureka .. (railed and " stands on the crest rail's second rail" or " places the Gear sigil on the cooldown rim"))
+	assert(gear, class .. ": Eureka! " .. eureka .. " stands on the crest rail's second rail")
 	Slots.Set(env, "player", { { id = eureka, count = 0, icon = 136243, start = 0, duration = 8 } })
 	assert(gear:IsShown(), class .. ": its Eureka! lights the Gear sigil")
 	Clean(env, K, class .. " Eureka!")
@@ -948,7 +943,7 @@ for _, size in ipairs(SIZES) do
 end
 
 -- Every class's cooldown families wear a sigil that ships (the shared racials and potions are proved by the rogue's
--- seventeen above): a family with none would drop the whole cooldown row, which the build's pcall only logs.
+-- eighteen above): a family with none would drop the whole cooldown row, which the build's pcall only logs.
 for _, class in ipairs({ "WARRIOR", "PALADIN", "ROGUE", "HUNTER", "MAGE", "WARLOCK", "PRIEST", "DRUID", "SHAMAN" }) do
 	local env, K, ns = New(class, {})
 	local families = 0

@@ -517,11 +517,12 @@ for _, element in ipairs({ "Earth", "Fire", "Water", "Air" }) do
 	TEXTURES["totemRune" .. element] = { file = "Textures\\Totems\\Rune" .. element .. ".png" }
 end
 for _, name in ipairs({
-	"Aegis", "Aimed", "Arcane", "Axe", "Bark", "BlastWave", "Blink", "Bolt", "Brave", "Bubble", "Bulwark", "Charm", "ColdSnap", "Crossed", "Crystal", "Curse", "Dash",
-	"Deflect", "Drop", "Escape", "Evade", "Eye", "Fang", "Farseer", "Feedback", "FireBlast", "FireTrap", "Flame", "Flurry", "Focus", "FrostNova", "Gear", "Ghost",
-	"Grave", "Hand", "Heart", "Horns", "Hourglass", "IceBarrier", "IceLance", "Infusion", "Innervate", "Intimidate", "Lifeline", "Mend", "Moon", "Paw",
-	"Potion", "Regen", "Roots", "Rush", "Sacrifice", "Shade", "Shatter", "Skull", "Smoke", "Sniper", "Star", "Stone", "Strider",
-	"Sun", "Sweep", "Swift", "Thorns", "Tusks", "Veil", "Voice", "Void", "Volley", "Vortex", "Wall", "Wing"
+	"Aegis", "Aimed", "Arcane", "Axe", "Bark", "BlastWave", "Blink", "Bolt", "Brave", "Bubble", "Bulwark", "Challenge", "Charm", "Chastise", "ColdSnap",
+	"Crossed", "Crystal", "Curse", "Dash", "Deflect", "Drop", "Escape", "Evade", "Eye", "Fang", "Farseer", "Feedback", "FireBlast", "FireTrap", "Flame", "Flash",
+	"Flurry", "Focus", "FrostNova", "Gear", "Ghost", "Grave", "Hand", "Heart", "Horns", "Hourglass", "IceBarrier", "IceLance", "Infusion", "Innervate", "Intimidate",
+	"Lifeline", "ManaTide", "Mend", "Moon", "Nova", "Paw", "Potion", "Prayer", "Rebirth", "Regen", "Riptide", "Roots", "Rush", "Sacrifice", "Shade", "Shatter",
+	"Skull", "Smoke", "Sniper", "Star", "Stomp", "Stone", "Stormstrike", "Strider", "Sun", "Sweep", "Swift", "Thorns", "Tranquil", "Tusks", "Veil", "Voice", "Void",
+	"Volley", "Vortex", "Wall", "Wing"
 }) do
 	TEXTURES["sigil" .. name] = { file = "Textures\\Sigils\\" .. name .. ".png" }
 end
@@ -580,8 +581,8 @@ for _, name in ipairs({ "auraGlyphFacet", "auraGlyphHealthstone", "auraSigilArca
 end
 TEXTURES.auraTrackerGust = { file = "Textures\\Auras\\Trackers\\Gust.png", rows = 8, columns = 2, frames = 16, seconds = 1.44 }
 for _, mark in ipairs({
-	{ "sigil", "Sigil", "Sigils\\", { "Bark", "Bolt", "Brave", "Fang", "Farseer", "Feedback", "Focus", "Infusion", "Innervate", "Lifeline",
-		"Mend", "Moon", "Roots", "Sacrifice", "Swift", "Veil" } },
+	{ "sigil", "Sigil", "Sigils\\", { "Bark", "Bolt", "Brave", "Challenge", "Chastise", "Fang", "Farseer", "Feedback", "Flash", "Focus", "Infusion",
+		"Innervate", "Lifeline", "ManaTide", "Mend", "Moon", "Nova", "Prayer", "Rebirth", "Riptide", "Roots", "Sacrifice", "Stormstrike", "Swift", "Tranquil", "Veil" } },
 	{ "figure", "Figure", "Figures\\", { "Ankh", "Bud", "Charge", "Dome", "Faerie", "Fangs", "Fiend", "Growl", "Growth", "Lance", "Mending",
 		"MindOrb", "Moon", "Plague", "Rake", "Reaper", "Renew", "Rip", "Roar", "Shock", "Shroud", "Sprout", "Strike", "Swarm", "Tide", "Wolf" } },
 	{ "tracker", "Tracker", "Trackers\\", { "Flame", "Leaf", "Rune", "Stone" } },
@@ -689,7 +690,7 @@ TEXTURES.shardFrame = { file = "Textures\\Medallions\\Shard\\Frame.png" }
 for _, set in ipairs({
 	{ kind = "Sigil", names = { "Crossed", "Skull", "Wall", "Heart", "Sweep", "Thorns", "Bubble", "Aegis", "Sun", "Hand", "Wing", "Bulwark", "Voice",
 		"Flurry", "Rush", "Evade", "Drop", "Smoke", "Ghost", "Blink", "FrostNova", "FireBlast", "BlastWave", "ColdSnap", "IceBarrier", "IceLance" } },
-	{ kind = "Sigil", tint = true, names = { "Dash", "Axe", "Tusks", "Stone", "Eye", "Grave", "Shatter", "Star", "Gear", "Regen", "Potion", "Escape" } },
+	{ kind = "Sigil", tint = true, names = { "Dash", "Axe", "Tusks", "Stone", "Eye", "Grave", "Shatter", "Star", "Gear", "Regen", "Stomp", "Potion", "Escape" } },
 	{ kind = "Rail", folder = "Rail", names = RAIL_SIGILS },
 	{ kind = "Effect", tint = true, names = { "Horn", "Sword", "Axe", "Dagger", "Hammer", "Shield", "Seal", "Brand", "Drop", "Vial", "Ward", "Oath", "Stain" } },
 }) do
