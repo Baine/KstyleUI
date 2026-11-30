@@ -24,7 +24,7 @@ local FLARE = { { 0, 1, 0.05 }, { 1, 0, 0.4 } }
 local HELD = FLARE[1][3] + FLARE[2][3]
 local OWNER = "ActionBars.SlabMedals"
 local AURA_STILL = 0
-local refreshed, refreshing, rims, auras, feds, watchers, gates, breaths, rearm, NONE = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
+local refreshed, refreshing, rims, auras, feds, watchers, gates, breaths, rearm, drains, NONE = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
 local REFRESH = { target = { "PLAYER_TARGET_CHANGED" }, pet = { "UNIT_PET", "player" }, focus = { "PLAYER_FOCUS_CHANGED" } }
 Medals.SIZE, Medals.FOOT, Medals.LINE, Medals.GAP, Medals.PIP, Medals.SETTING = SIZE, 16, 10, 4, PIP, SETTING
 Medals.SPREAD = SIZE * SHADE * 7 / 16
@@ -244,7 +244,7 @@ end
 function Medals.Settle(fire, settled)
 	if fire.loop then
 		fire.settled = settled or nil
-		Burn(fire, Moving())
+		Burn(fire, Moving(fire))
 	end
 end
 
@@ -266,6 +266,45 @@ function Medals.Sheet(piece, host, art, size)
 	fed.auraLoops[#fed.auraLoops + 1] = Medals.Flip(fire, token, 1)
 	feds[#feds + 1] = fed
 	return fire
+end
+
+function Medals.Clip(bar, pad, parent)
+	local fill, clip = bar:GetStatusBarTexture(), CreateFrame("Frame", nil, parent or bar)
+	clip:SetClipsChildren(true)
+	clip:SetPoint("TOPLEFT", fill, "TOPLEFT", -pad, 0)
+	clip:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", pad, -pad)
+	return clip
+end
+
+function Medals.Drain(piece, bar, token, size, hosts)
+	local span = select(5, Tokens.Flipbook(token))
+	local copies = {}
+	for i, name in ipairs({ "moving", "still" }) do
+		local host = hosts[name]
+		local clip = Medals.Clip(bar, size * (span - 1) / 2, host)
+		copies[i] = { clip = clip, host = host, aura = piece.add(Cell(Medals.Texture(clip, "ARTWORK", 0, token, "white", size * span, "ADD"), token, AURA_STILL)) }
+	end
+	local fed = hosts.moving
+	fed.auraLoops = fed.auraLoops or {}
+	fed.auraLoops[#fed.auraLoops + 1] = Medals.Flip(copies[1].aura, token, 1)
+	feds[#feds + 1] = fed
+	local function Seat(force)
+		if force or not Medals.Restricted() and piece:IsVisible() then
+			for _, copy in ipairs(copies) do
+				if force or not copy.aura:IsRectValid() then
+					copy.clip:SetParent(piece)
+					copy.aura:ClearAllPoints()
+					copy.aura:SetPoint("CENTER", piece, "CENTER", 0, 0)
+					copy.clip:SetParent(copy.host)
+					copy.clip:SetFrameLevel(copy.host:GetFrameLevel() + 1)
+				end
+			end
+		end
+	end
+	Seat(true)
+	piece:HookScript("OnShow", function() Seat() end)
+	drains[#drains + 1] = Seat
+	return copies[1].aura, copies[2].aura
 end
 
 function Medals.Mark(piece, parent, art, size, color, r, g, b, level, lights)
@@ -502,7 +541,9 @@ Medals.Mirror, Medals.Timer = Mirror, Timer
 
 local function Shade(gate)
 	local still, off = not Effects.Allows("ambient") or ns.Slab.Resting(), not Effects.Allows("flare")
-	if gate.burning then
+	if gate.sealed then
+		return ((gate.sealed == "moving") == not (still or Medals.Restricted())) and 1 or 0
+	elseif gate.burning then
 		return still and 0 or 1
 	elseif gate.bare then
 		return off and 1 or 0
@@ -541,6 +582,23 @@ function Medals.Gates(piece, lit, level, still, bare)
 		end
 	end
 	return lit.lights.flame, lit.lights.calm, lit.lights.bare
+end
+
+function Medals.Seals(piece, lit, level)
+	local hosts = {}
+	for _, name in ipairs({ "moving", "still" }) do
+		local key = name .. "Seal"
+		local shared = lit.share and lit.share[key]
+		local gate = Mirror(piece, lit, level, key)
+		if not shared then
+			gate.sealed = name
+			gates[#gates + 1] = gate
+			Medals.Gate(gate, Shade(gate))
+		end
+		lit[key] = gate
+		hosts[name] = gate.lit
+	end
+	return hosts
 end
 
 function Medals.Cue(piece, lit, level, at, art, fire, size, from)
@@ -891,13 +949,6 @@ function Medals.Fill(piece, bar, aura, size, color, bare, plain)
 	fill:SetBlendMode("BLEND")
 	bar:SetStatusBarColor(Tokens.Color("black"))
 	local pad = size * (select(5, Tokens.Flipbook(aura)) - 1) / 2
-	local function Clip(parent)
-		local clip = CreateFrame("Frame", nil, parent)
-		clip:SetClipsChildren(true)
-		clip:SetPoint("TOPLEFT", fill, "TOPLEFT", -pad, 0)
-		clip:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", pad, -pad)
-		return clip
-	end
 	local lit, lights = Fed(bar)
 	if lit and lit.spec then
 		bar.copies = {}
@@ -911,11 +962,11 @@ function Medals.Fill(piece, bar, aura, size, color, bare, plain)
 				under:SetStatusBarTexture(fill:GetTexture())
 				under:GetStatusBarTexture():SetAlpha(0)
 			end
-			lights[name] = Clip(under)
+			lights[name] = Medals.Clip(bar, pad, under)
 			bar.copies[#bar.copies + 1] = { button = copy, bar = plain and lights[name] or under }
 		end
 	end
-	local clip = lights and lights.calm or Clip(bar)
+	local clip = lights and lights.calm or Medals.Clip(bar, pad)
 	local fire = Medals.Aura(piece, clip, aura, size, color, nil, nil, nil, lights)
 	for _, t in ipairs({ fire, fire.still, fire.bare }) do
 		t:ClearAllPoints()
@@ -1464,13 +1515,11 @@ local function Drive(button, on, full, armed)
 		button.fed = nil
 	end
 	local c = button.container
-	if button.fed ~= on and not armed[c] then
-		armed[c] = true
-		if button.fed == nil then
-			c:SetEnabled(false)
+	if button.fed ~= on then
+		if armed[c] == nil then
+			armed[#armed + 1] = c
 		end
-		c:SetEnabled(on)
-		c.on = on
+		armed[c] = armed[c] or button.fed == nil
 	end
 	button.fed = on
 end
@@ -1505,6 +1554,13 @@ function Medals.Engine(pieces, on, full)
 			Bind(twin, OTHERS[full or false][i])
 		end
 	end
+	for _, c in ipairs(armed) do
+		if armed[c] then
+			c:SetEnabled(false)
+		end
+		c:SetEnabled(on)
+		c.on = on
+	end
 	Refreshing()
 	return true
 end
@@ -1538,6 +1594,9 @@ function Medals.Rest()
 			Burn(fire, Moving(fire))
 		end
 	end
+	for _, seat in ipairs(restricted and NONE or drains) do
+		seat()
+	end
 	for _, button in ipairs(restricted and NONE or feds) do
 		if button.full ~= nil and Animate(button, button.full) then
 			rearm[button.container] = true
@@ -1560,7 +1619,7 @@ function Medals.Rest()
 			end
 		elseif gate.moving then
 			Medals.Reveal(gate, mode == true and 1 or 0)
-		elseif gate.burning or gate.calm or gate.bare then
+		elseif gate.burning or gate.calm or gate.bare or gate.sealed then
 			Medals.Reveal(gate, Shade(gate))
 		else
 			Medals.Reveal(gate, (dark or bound ~= nil and bound ~= mode) and 0 or 1)

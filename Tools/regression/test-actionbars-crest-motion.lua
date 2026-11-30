@@ -261,6 +261,10 @@ end
 
 -- The owner's choice (review of 5fd726b9): a motion level changed in combat applies at once, to every cue. Under hidden values the engine keeps each slot's cues, so
 -- no slot that still holds a moving cue may reach the screen at Calm or Off: its layer is dark and a copy bound for the level in use shows instead.
+-- Each of the warlock's four torment spires burns an aura that holds its first frame while auras are secret, as the crown pips' do
+-- (Core/Widgets/ClassPip.lua), so at Full under hidden values those four loops stay dark; every other cue, the spires' end warnings
+-- among them, shows again.
+local HELD = { WARLOCK = 4 }
 local function Quieted(env, K, class)
 	env.SetCombat(true)
 	local full = #Moving(env)
@@ -276,7 +280,7 @@ local function Quieted(env, K, class)
 	end
 	K.Options.Write("Medallions", "motion", "full")
 	env.RunTimers()
-	assert(#Moving(env) == full, class .. ": Full, chosen under hidden values, shows every moving cue again")
+	assert(#Moving(env) == full - (HELD[class] or 0), class .. ": Full, chosen under hidden values, shows every moving cue again but the torment spires' aura loops")
 	env._aurasSecret = false
 	env.SetCombat(false)
 	env.FireEvent("ADDON_RESTRICTION_STATE_CHANGED")
