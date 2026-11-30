@@ -1003,7 +1003,7 @@ Layouts.MEDALLIONS_RING, Layouts.MEDALLIONS_HUB_GAP = 150, 158
 Layouts.MEDALLIONS_SLOT = { size = 42, gap = 5, narrowGap = 3.5, floor = 33, [ASPECTS[1]] = 33.5 }
 Layouts.MEDALLIONS_SIDE = { rows = 2, gap = 4, pad = 6, clear = 8 }
 Layouts.MEDALLIONS_SLAB = { pad = 9, stripGap = 7, strip = 3, bottom = 3 }
-Layouts.MEDALLIONS_UNITS = { frame = { 300, 58 }, mini = { 170, 34 }, cast = { 300, 20 }, lift = 26, reach = 12, medal = 86 + GAP, outboard = 12, stack = 46, castGap = 27, castStack = 9, powerReserve = 22 }
+Layouts.MEDALLIONS_UNITS = { frame = { 300, 58 }, mini = { 170, 34 }, cast = { 300, 20 }, lift = 26, reach = 12, medal = 86 + GAP, outboard = 12, stack = 46, castGap = 27, castStack = 9, powerReserve = 22, barClear = 1, clearFrom = 59 }
 Layouts.MEDALLIONS_MEDALS = { ["unitframes.player"] = { side = -1, d = 86 }, ["unitframes.target"] = { side = 1, d = 86 }, ["unitframes.pet"] = { side = -1, d = 56 } }
 
 function Layouts.MedallionsGroup(class)
@@ -1344,6 +1344,13 @@ function Layouts.Aspect(class, style, name, key)
 	end
 end
 
+local function AttachedOn(cooldown)
+	local store = ns.Store
+	local on = not (store and store.IsLoaded()) or store.Module(cooldown and "Cooldowns" or "Meters")[cooldown and "attached" or "swing"]
+	if not cooldown and type(on) == "table" then on = on.attached end
+	return on ~= false
+end
+
 function Layouts.Attached(name, key, class, style)
 	style = style or ns.HudStyle.Current()
 	if not layouts[name] or not byKey[key] or not (style == "frames" or STYLES[style]) then return nil end
@@ -1368,10 +1375,7 @@ function Layouts.Attached(name, key, class, style)
 	local cooldown = key:match("^cooldowns%.") ~= nil
 	local swing = key == "meters.swing"
 	if not (cooldown or swing) then return nil end
-	local store = ns.Store
-	local on = not (store and store.IsLoaded()) or store.Module(cooldown and "Cooldowns" or "Meters")[cooldown and "attached" or "swing"]
-	if not cooldown and type(on) == "table" then on = on.attached end
-	if on == false then
+	if not AttachedOn(cooldown) then
 		local old = Layouts.Previous(style, name, key, class)
 		return { anchor = old.anchor, x = old.x, y = old.y, width = swing and 260 or nil, height = swing and 8 or nil }
 	end
@@ -1447,7 +1451,31 @@ function Layouts.Band(key, anchor, x, band)
 end
 end
 
-function Layouts.BarLift(class, key, style)
+function Layouts.SlabLifts(key)
+	local group, cooldown = Layouts.EXTRA_BAR_GROUPS[key], key:match("^cooldowns%.") ~= nil
+	return (group == "units" or group == "casts") and not ROWS_LIFT_KEPT[key] or (cooldown or key == "meters.swing") and AttachedOn(cooldown)
+end
+
+local drawn = {}
+
+local function SlabReach(class, key, live)
+	if not Layouts.SlabLifts(key) then return 0 end
+	local slab, units = Layouts.MEDALLIONS_SLAB, Layouts.MEDALLIONS_UNITS
+	local held = live and InCombatLockdown()
+	local size, on = drawn.size, drawn.on
+	if not (held and size) then
+		local _, _, _, _, saved, cfg, grid = Layouts.ActionBarGrid(class, "actionbars.bar1", nil, "medallions")
+		size = cfg.size or grid.size
+		on = saved.enabled == true and Layouts.SlabJoined(saved) and saved.extraBarsApplied ~= "rows" and saved.extraBarsApplied ~= "fives" and not (cfg.enabled == false and (saved.bar2 or {}).enabled == false)
+		if live then drawn.size, drawn.on = size, on end
+	end
+	if not on or size <= units.clearFrom then return 0 end
+	local _, _, _, usual, cell = Layouts.MedallionsGroup(class)
+	local over = cell * size / GRIDS["actionbars.bar1"].size - usual - (slab.pad + units.lift - units.powerReserve)
+	return over > -units.barClear and over + units.barClear or 0
+end
+
+function Layouts.BarLift(class, key, style, live)
 	style = style or ns.HudStyle.Current()
 	local above = key ~= "unitframes.boss" and (key:match("^unitframes%.") or key:match("^cooldowns%.") or key == "meters.swing" or key == "combattext.player")
 	if not (above or key == "actionbars.bar2" and style ~= "medallions") then return 0 end
@@ -1460,13 +1488,13 @@ function Layouts.BarLift(class, key, style)
 		return (rows - 1) * (size + gap) + (grow and math.max(0, size - grid.size) or 0)
 	end
 	local first, second = Extra("actionbars.bar1"), Extra("actionbars.bar2")
-	if style == "medallions" then return math.max(first, second) end
+	if style == "medallions" then return math.max(first, second, SlabReach(class, key, live)) end
 	return above and first + second or first
 end
 
 function Layouts.LiftSetting(module, key)
 	local field = module == "ActionBars" and key:match("^bar[12]%.(.+)$")
-	return module == "ActionBars" and (key == "slabApplied" or key == "useTray" or key == "trayColumn" or field == "rows" or field == "perRow" or field == "orientation" or field == "buttons" or field == "size" or field == "spacing" or field == "split" or field == "enabled") or false
+	return module == "ActionBars" and (key == "enabled" or key == "slabApplied" or key == "useTray" or key == "trayColumn" or field == "rows" or field == "perRow" or field == "orientation" or field == "buttons" or field == "size" or field == "spacing" or field == "split" or field == "enabled") or false
 end
 
 function Layouts.Place(name, style, class, key, band, lift)
