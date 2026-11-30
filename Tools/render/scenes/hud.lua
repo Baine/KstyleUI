@@ -283,6 +283,21 @@ local function tick(env, seconds)
 end
 Hud.Tick = tick
 
+-- Crest(K) applies RENDER_CREST ("placement=free,rail=free,centrepiece=0.8") as the Crest page sets it. An environment that
+-- loads no Crest page takes the same values straight into a Crest section, as the data strip and Setup's Edit Mode write read them.
+local function Crest(K)
+	for key, value in (rawget(_G, "RENDER_CREST") or os.getenv("RENDER_CREST") or ""):gmatch("(%w+)=([%w%.]+)") do
+		value = tonumber(value) or value
+		if K.Modules.IsEnabled("ActionBars") then
+			K.Options.Write("Crest", key, value)
+		else
+			if not K.Store.Defaults("Crest") then K.Store.RegisterDefaults("Crest", { placement = "slab", centrepiece = 1, rail = "crest", show = {} }) end
+			K.Store.Module("Crest")[key] = value
+			K.Callbacks.Fire("SettingChanged", "Crest", key, value)
+		end
+	end
+end
+
 local function applyPreset(env, opts)
 	if not opts.applyPreset or env._renderPreset then
 		return
@@ -292,7 +307,7 @@ local function applyPreset(env, opts)
 		enabled[name] = K.Modules.IsEnabled(name)
 	end
 	assert(K.Setup.Apply({ layout = opts.layout, modules = enabled }), "the scene could not Apply " .. tostring(opts.layout))
-	local extra = os.getenv("RENDER_EXTRA_BARS")
+	local extra = rawget(_G, "RENDER_EXTRA_BARS") or os.getenv("RENDER_EXTRA_BARS")
 	if extra and extra ~= "off" then
 		local cfg, layouts = K.Store.Module("ActionBars"), K.Setup.Layouts
 		local preset = assert(layouts.ExtraBarsPreset(extra, K.Scale.Aspect()), "RENDER_EXTRA_BARS must be off, rows, beside or fives")
@@ -334,6 +349,7 @@ local function applyPreset(env, opts)
 		K.Callbacks.Fire("SettingChanged", "ActionBars", bar .. "." .. field, value)
 	end
 	if (rawget(_G, "RENDER_SLAB") or os.getenv("RENDER_SLAB")) == "off" and K.Modules.IsEnabled("ActionBars") then K.Options.Write("ActionBars", "slab", false) end
+	Crest(K)
 	for key, dy in (rawget(_G, "RENDER_BAR_MOVE") or os.getenv("RENDER_BAR_MOVE") or ""):gmatch("([%w%.]+)=(%-?[%d%.]+)") do
 		local s = K.Layout.Get(key)
 		if s then assert(K.Layout.Set(key, "y", s.y + tonumber(dy))) end
@@ -1327,7 +1343,7 @@ function modules.cooldowns(opts)
 			list[#list + 1] = { id = entry.id, icon = entry.icon, name = entry.name, left = state[2], total = state[1] }
 		end
 	end
-	local _, told, rows = Hud.NativeViewers(env, C, opts.layout or "DPS", items, nil, fallback)
+	local _, told, rows = Hud.NativeViewers(env, C, opts.layout or "DPS", items, nil, fallback, opts.applyPreset)
 	C.Enable(env, K)
 	env.FireEvent("PLAYER_ENTERING_WORLD", true, false)
 	for _, spell in ipairs(procs) do
@@ -2309,8 +2325,8 @@ end
 -- addon's own Setup.Apply runs against Forever's Edit Mode API (Tools/regression/editmode_fake.lua) on the owner's
 -- screen, where a UIParent unit is a root unit. guide says RestedXP is loaded, so the tracker takes the slot's lower
 -- half; counts ({ buffs, bars }) are the tracked cooldowns the Cooldowns module would report, which size Blizzard's
--- tracked buff viewers.
-function Hud.EditModeLayout(layout, guide, counts, natives)
+-- tracked buff viewers. crest applies RENDER_CREST first, for a scene that applies the setup preset.
+function Hud.EditModeLayout(layout, guide, counts, natives, crest)
 	local CoreEnv = dofile("Tools/regression/core_env.lua")
 	local EditModeFake = dofile("Tools/regression/editmode_fake.lua")
 	local state = { saved = {}, active = 1 }
@@ -2352,6 +2368,9 @@ function Hud.EditModeLayout(layout, guide, counts, natives)
 	if style then
 		K.Options.Write("HudStyle", "style", style:lower())
 	end
+	-- Blizzard's buff viewers stand where this write puts them; in the game Setup writes them again when the Crest
+	-- placement changes, so a scene that applies RENDER_CREST to the rows beside them (crest) applies it here too.
+	if crest then Crest(K) end
 	if not K.Setup.Apply({ layout = layout, modules = {} }) then
 		return nil
 	end
@@ -2382,19 +2401,19 @@ local function RowHeight(EditModeFake, entry, count, size)
 	return lines * size * scale + (lines - 1) * pad
 end
 
--- NativeViewers(env, C, layout, items, shift, natives) lays Blizzard's tracked buff icon and bar viewers out where Apply's
+-- NativeViewers(env, C, layout, items, shift, natives, crest) lays Blizzard's tracked buff icon and bar viewers out where Apply's
 -- Edit Mode write puts them for this many tracked buffs and bars (C.Native); shift(entry, group, placed) -> dx, dy
 -- moves each viewer for a gallery column, the icons first, placed holding the entries already moved. natives adds the
 -- essential and utility viewers (items.essential, items.utility) of the fallback: at Apply's anchors when it placed
--- them, else in the managed bottom stack. Returns the Edit Mode entries, what Apply told the player and where the
+-- them, else in the managed bottom stack; crest passes on to EditModeLayout. Returns the Edit Mode entries, what Apply told the player and where the
 -- rows stand.
-function Hud.NativeViewers(env, C, layout, items, shift, natives)
+function Hud.NativeViewers(env, C, layout, items, shift, natives, crest)
 	local EditModeFake = dofile("Tools/regression/editmode_fake.lua")
 	local counts = { buffs = #items.buffs, bars = #items.bars }
 	if natives then
 		counts.essential, counts.utility = #items.essential, #items.utility
 	end
-	local written, printed = Hud.EditModeLayout(layout, false, counts, natives)
+	local written, printed = Hud.EditModeLayout(layout, false, counts, natives, crest)
 	assert(written, "Apply wrote no Edit Mode layout")
 	local formatter = env.C_StringUtil.CreateSecondsFormatter()
 	local function format(seconds)
