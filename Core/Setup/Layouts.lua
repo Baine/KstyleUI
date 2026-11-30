@@ -453,9 +453,29 @@ function Layouts.CrestFree(saved)
 	return ns.Store.Module("Crest").placement == "free" and saved.crest ~= false and Layouts.SlabJoined(saved)
 end
 
+function Layouts.CrestLook(saved)
+	local loaded = ns.Store.IsLoaded()
+	saved = saved or loaded and ns.Store.Module("ActionBars") or {}
+	if saved.crest == false then return "off" end
+	if loaded and ns.Store.Defaults("Crest") and ns.Store.Module("Crest").look == "minimal" then return "minimal" end
+	return "full"
+end
+
+function Layouts.CrestScale(saved)
+	return Layouts.CrestLook(saved) == "minimal" and Layouts.CREST_MINIMAL or 1
+end
+
+function Layouts.CrestSide(saved)
+	return Layouts.MEDALLIONS_RING * Layouts.CrestScale(saved) + Layouts.MEDALLIONS_HUB_GAP - Layouts.MEDALLIONS_RING
+end
+
 function Layouts.HubGap(class, saved)
-	if not Layouts.CrestFree(saved) then return Layouts.MEDALLIONS_HUB_GAP end
-	return select(4, Layouts.ActionBarGrid(class, "actionbars.bar1", nil, "medallions"))
+	saved = saved or ns.Store.IsLoaded() and ns.Store.Module("ActionBars") or {}
+	if not Layouts.SlabJoined(saved) then return Layouts.MEDALLIONS_HUB_GAP end
+	if Layouts.CrestFree(saved) or Layouts.CrestLook(saved) == "off" then
+		return select(4, Layouts.ActionBarGrid(class, "actionbars.bar1", nil, "medallions"))
+	end
+	return Layouts.CrestSide(saved)
 end
 
 local SEAT_PLACE, SEAT_LINK = { "anchor", "x", "y" }, { "attachTo", "side", "offset", "link" }
@@ -559,7 +579,7 @@ end
 
 function Layouts.ActionBarSignature(style)
 	local saved = ns.Store and ns.Store.IsLoaded() and ns.Store.Module("ActionBars") or {}
-	local out = { tostring(Layouts.SlabJoined(saved)), tostring(saved.crest ~= false), tostring(Layouts.CrestFree(saved)), tostring(saved.useTray ~= false), tostring(saved.trayColumn ~= false), saved.extraBarsApplied or "off", tostring(FittedPlate(saved.bar4)) }
+	local out = { tostring(Layouts.SlabJoined(saved)), Layouts.CrestLook(saved), tostring(Layouts.CrestFree(saved)), tostring(saved.useTray ~= false), tostring(saved.trayColumn ~= false), saved.extraBarsApplied or "off", tostring(FittedPlate(saved.bar4)) }
 	local strip = ns.Store and ns.Store.IsLoaded() and ns.Store.Module("DataBars").strip or {}
 	out[#out + 1] = strip.placement or "rail"
 	local height = Layouts.DataBarHeight(style)
@@ -1010,7 +1030,7 @@ for _, class in ipairs(ASPECTS) do
 end
 Layouts.ASPECTS, Layouts.PLACES = ASPECTS, PLACES
 
-Layouts.MEDALLIONS_RING, Layouts.MEDALLIONS_HUB_GAP = 150, 158
+Layouts.MEDALLIONS_RING, Layouts.MEDALLIONS_HUB_GAP, Layouts.CREST_MINIMAL = 150, 158, 0.6
 Layouts.MEDALLIONS_SLOT = { size = 42, gap = 5, narrowGap = 3.5, floor = 33, [ASPECTS[1]] = 33.5 }
 Layouts.MEDALLIONS_SIDE = { rows = 2, gap = 4, pad = 6, clear = 8 }
 Layouts.MEDALLIONS_SLAB = { pad = 9, stripGap = 7, strip = 3, bottom = 3 }
@@ -1202,7 +1222,7 @@ function Layouts.CrestPlace(class, name, saved)
 		return { anchor = "BOTTOM", x = 0, y = bar.y + tall + Layouts.CrestRise(class, saved) + Layouts.MEDALLIONS_SLAB.pad - margin }
 	end
 	local _, _, _, height = Layouts.MedallionsGroup(class)
-	return { anchor = "BOTTOM", x = 0, y = bar.y + height - Layouts.MEDALLIONS_HUB_GAP / 2 }
+	return { anchor = "BOTTOM", x = 0, y = bar.y + height - Layouts.CrestSide(saved) / 2 }
 end
 
 function Layouts.StyleSize(class, key, style)
@@ -1552,8 +1572,8 @@ end
 
 function Layouts.LiftSetting(module, key)
 	local field = module == "ActionBars" and key:match("^bar[12]%.(.+)$")
-	if module == "Crest" then return key == "placement" end
-	return module == "ActionBars" and (key == "enabled" or key == "slabApplied" or key == "useTray" or key == "trayColumn" or field == "rows" or field == "perRow" or field == "orientation" or field == "buttons" or field == "size" or field == "spacing" or field == "split" or field == "enabled") or false
+	if module == "Crest" then return key == "placement" or key == "look" end
+	return module == "ActionBars" and (key == "enabled" or key == "crest" or key == "slabApplied" or key == "useTray" or key == "trayColumn" or field == "rows" or field == "perRow" or field == "orientation" or field == "buttons" or field == "size" or field == "spacing" or field == "split" or field == "enabled") or false
 end
 
 function Layouts.Place(name, style, class, key, band, lift)
@@ -2015,7 +2035,8 @@ function Layouts.PrepareFits(name, physicalWidth, physicalHeight, enabled, posit
 	state.slab = Layouts.SlabJoined(bars)
 	state.hub = bars.crest ~= false
 	state.free = Layouts.CrestFree(bars)
-	state.crestY = Layouts.CrestPlace(class, name, bars).y + Layouts.MEDALLIONS_HUB_GAP / 2
+	state.ring = Layouts.MEDALLIONS_RING * Layouts.CrestScale(bars)
+	state.crestY = Layouts.CrestPlace(class, name, bars).y + Layouts.CrestSide(bars) / 2
 	return state
 end
 
@@ -2112,9 +2133,9 @@ function Layouts.Fits(name, physicalWidth, physicalHeight, user, enabled, positi
 		end
 	end
 	local split = not joined
-	if style == "medallions" and layout["actionbars.bar1"] and (enabled["actionbars.bar1"] ~= false or enabled["actionbars.bar2"] ~= false) and (state.hub or not split) then
+	if style == "medallions" and layout["actionbars.bar1"] and (enabled["actionbars.bar1"] ~= false or enabled["actionbars.bar2"] ~= false) and state.hub then
 		local centre = (split or state.free) and state.crestY or layout["actionbars.bar1"].y + state.groupHeight
-		local ring = max(1, snap(Layouts.MEDALLIONS_RING * pixelScale))
+		local ring = max(1, snap(state.ring * pixelScale))
 		local left = snap(physicalWidth / 2 - ring / 2)
 		local bottom = snap(centre * pixelScale - ring / 2)
 		if left < -slack or bottom < -slack or bottom + ring > physicalHeight + slack then
