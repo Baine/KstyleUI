@@ -580,8 +580,8 @@ end
 do
 	local env, K, ns = New("MAGE", { known = { 168, 1459, 116, 118, 2136 } })
 	local intellect, shows = Piece(ns, "crestManaGem", 2)
-	assert(intellect and shows and intellect.spec.spells[1] == 1459, "before a gem, Arcane Intellect lights its runes on the lower right band")
-	-- The approved crest plan: Arcane Intellect as violet runes lit on the ring, burning down with the buff, and its book flaring when it drops.
+	assert(intellect and shows and intellect.spec.spells[1] == 1459, "before a gem, Arcane Intellect lights its mist on the lower right band")
+	-- The approved crest plans: Arcane Intellect as steady arcane mist on the ring, shortening with the buff, and its book flaring when it drops.
 	local runes = intellect.lits[1]
 	local function Drained(frame)
 		for _, region in ipairs(frame._regions or {}) do
@@ -592,15 +592,15 @@ do
 			if found then return found end
 		end
 	end
-	assert(runes.art:GetStatusBarTexture():GetTexture():find("Glyphs\\Runes.png", 1, true) and Drained(intellect), "the runes band burns its Blender sheet along its fill")
+	assert(runes.art:GetStatusBarTexture():GetTexture():find("Glyphs\\Runes.png", 1, true) and Drained(intellect), "the Intellect band drifts its Blender mist sheet along its fill")
 	Slots.Set(env, "player", { { id = 1459, icon = 135932, start = 0, duration = 1800 } })
-	assert(runes:IsShown(), "your Arcane Intellect lights the runes")
+	assert(runes:IsShown(), "your Arcane Intellect lights the mist")
 	local flare = runes.flareGate and runes.flareGate.lit and runes.flareGate.lit.flare
 	local book = false
 	for _, region in ipairs(flare and flare._regions or {}) do
 		book = book or tostring(((region._state or {}).Texture or {})[1]):find("Auras\\Glyphs\\Intellect.png", 1, true) ~= nil
 	end
-	assert(book, "its book is the flare that fires when the runes drop")
+	assert(book, "its book is the flare that fires when the buff drops")
 	Slots.Set(env, "player", {})
 	local rail = Seated(ns, "crestRail")
 	assert(rail and rail.made.blast and not select(2, Piece(ns, "crestCounterspell", 2)), "before Counterspell, Fire Blast stands on the mage's rail, not on the lower left")
@@ -611,7 +611,7 @@ do
 	-- disallowed ... UntrustedLayoutScriptExecution": the fuse's copies for the other motion levels anchored a frame
 	-- outside its aura slot to the slot's art (aura_slots.lua models the refusal).
 	assert(poly.twins and #poly.twins == 2 and intellect.twins and #intellect.twins == 2,
-		"Polymorph's fuse and Arcane Intellect's runes build a copy for each other motion level")
+		"Polymorph's fuse and the Arcane Intellect mist band build a copy for each other motion level")
 	assert(#Unbuilt(env) == 0, "every piece of a level-8 mage's crest builds: " .. table.concat(Unbuilt(env), "; "))
 	Slots.Set(env, "target", { { id = 116, icon = 135846, harmful = true, mine = true, start = 0, duration = 9 }, { id = 118, icon = 136071, harmful = true, mine = true, start = 0, duration = 50 } })
 	assert(ps and chill.lit:IsShown() and poly.lit:IsShown(), "your Frostbolt and Polymorph light the frost and the fuse")
