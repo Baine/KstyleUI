@@ -24,11 +24,42 @@ local OILS, OILED = { 20744, 20745, 20746, 20747, 20748, 20749, 20750 }, {}
 for _, id in ipairs({ 2623, 2624, 2625, 2626, 2627, 2628, 2629, 2685 }) do OILED[id] = true end
 local FLAMES, PER, CHARGES, DIM = { 315, 225, 135, 45 }, 5, 20, 0.5
 local ORBIT, FLAME, STUD, WELL, PIN, PERCH, FOOT = 54, 26, 12, 10, 4, 30, 22
+local ABOVE = ns.SlabOrb.CLASSES.PRIEST.levels.flare
 
 local CAST = {}
 for _, id in ipairs(INNER_FIRE) do CAST[id] = true end
 
-local state = {}
+local state = { lifts = {} }
+
+local function Record(list, frame, lift)
+	list[#list + 1] = { frame, frame:GetFrameLevel(), lift }
+	for _, kid in ipairs({ frame:GetChildren() }) do
+		Record(list, kid, lift)
+	end
+	return list
+end
+
+local function Lift(built)
+	local up = ns.SlabOrb.shown == true
+	if built then
+		state.up = nil
+	end
+	if up == state.up then
+		return
+	end
+	state.up = up
+	for _, list in pairs(state.lifts) do
+		for _, each in ipairs(list) do
+			each[1]:SetFrameLevel(each[2] + (up and each[3] or 0))
+		end
+	end
+	local flood = state.flood
+	if flood then
+		for _, region in ipairs(flood.moved) do
+			region:SetParent(up and flood.over or flood)
+		end
+	end
+end
 
 local function Fire(parent, spec, level, form)
 	if form == "row" then
@@ -58,6 +89,8 @@ local function Fire(parent, spec, level, form)
 	end
 	r.flicker = ns.Slab.Flicker(r.ring[1])
 	state.fire = r
+	state.lifts.fire = Record({}, r, ABOVE)
+	Lift(true)
 	return r
 end
 
@@ -109,8 +142,16 @@ local function Flood(parent, spec, level, form)
 	tint:SetAllPoints(hub.crest)
 	tint:SetVertexColor(K.Tokens.Color("schoolShadow"))
 	tint:SetAlpha(0.45)
-	f.add(Medals.Texture(f, "BACKGROUND", 0, "glow", "schoolShadow", ns.Slab.RING * 1.5, "ADD")):SetAlpha(0.8)
-	f.add(Medals.Texture(f, "OVERLAY", 0, "medRuneGlyphs", "schoolShadow", ns.Slab.RING, "ADD"))
+	local lifts = Record({}, f, -1)
+	local over = CreateFrame("Frame", nil, f)
+	over:SetAllPoints(f)
+	over:SetFrameLevel(level)
+	state.lifts.flood = Record(lifts, over, ABOVE + 1)
+	local glow = f.add(Medals.Texture(over, "BACKGROUND", 0, "glow", "schoolShadow", ns.Slab.RING * 1.5, "ADD"))
+	glow:SetAlpha(0.8)
+	f.over, f.moved = over, { glow, f.add(Medals.Texture(over, "OVERLAY", 0, "medRuneGlyphs", "schoolShadow", ns.Slab.RING, "ADD")) }
+	state.flood = f
+	Lift(true)
 	return f
 end
 
@@ -177,10 +218,20 @@ if class ~= "PRIEST" then
 end
 
 local Rail, Trackers = ns.SlabRail, ns.SlabTrackers
+local Orb = ns.SlabOrb
+local function Shown(spells, slot)
+	return Rail.Holds(spells, slot) or Orb.Holds(spells)
+end
+local function Commit()
+	local rail, orb = Rail.Commit(), Orb.Commit()
+	Lift()
+	return rail or orb
+end
 Rail.Register("PRIEST", {
 	color = "pipPriestGlow",
 	tint = true,
 	burst = "medBurstPriest",
+	held = Orb.Expected,
 	abilities = {
 		focus = { spells = { 14751 }, sigil = "Focus" },
 		infusion = { spells = { 10060 }, sigil = "Infusion" },
@@ -226,7 +277,8 @@ Trackers.Register("PRIEST", {
 		{ spells = { 586, 9578, 9579, 9592, 10941, 10942 }, sigil = "Veil" }, { spells = { 6346 }, sigil = "Brave" }, { spells = { 2651 }, sigil = "Moon", major = true },
 		{ spells = { 13896, 19271, 19273, 19274, 19275 }, sigil = "Feedback", major = true }, { spells = { 1277328, 1277327, 1277326, 1277325, 1277324 }, sigil = "Sacrifice" },
 		{ spells = { 1277640, 1277639, 1277638, 1277634, 1277462 }, sigil = "Lifeline" },
-	}, railed = Rail.Holds },
+	}, railed = Shown },
+	{ key = "crestOrb", seat = "rim", build = Orb.Build, place = Orb.Place, feed = "cooldown", choices = Orb.Choices("PRIEST"), hold = Orb.Holding, crestOnly = true },
 	Trackers.RAIL_ROW,
 }, Trackers.Railing({
 	figures = true,
@@ -235,4 +287,6 @@ Trackers.Register("PRIEST", {
 	events = { { "UNIT_AURA", "player" }, { "UNIT_SPELLCAST_SUCCEEDED", "player" } },
 	paint = Paint,
 	motion = Motion,
+	commit = Commit,
+	rail = Shown,
 }))
