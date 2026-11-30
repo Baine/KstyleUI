@@ -1,4 +1,4 @@
--- ranged_reach.lua: Reach.Check(sizes, low, classes, trees, only, split) builds the HUD scene's action bars for a hunter, mage and warlock (or the classes named) with every crest tracker lit (RENDER_TRACKERS=lit), and the hunter's hawk perches with their summon lift, at each screen size and asserts that no texture of a break-out piece, at full alpha (a waiting flare at its peak), swept through every pass of the Scale, Rotation and Translation animations on it and on every frame above it, draws a pixel (alpha at least a quarter, read from the texture: an additive RGB aura sheet by its brightest channel, a flipbook sheet folded into one cell, a still cell through its texture coordinates; an addon file the reader cannot read stops the check) on an action slot, the level badge, the player or target frame or either cast bar, or outside the crest's column. The warlock knows every summon and Demonic Sacrifice, so its demon piece builds each demon's mark and each Sacrifice copy, and each of those aura sheets must be among the measured textures. Each class's cooldown rail is measured at its widest, four abilities, the trinket and six round medals on its second rail, with the hunter's pet, its family ability and orders, Immolation Trap, Tranquilizing Shot and a potion known too, against the Medallions cooldown row's placed rows and may reach past the crest's column. With low true each screen is built with Cast bars on unit frames off instead, where the rail must take its own flat row and every crest piece, the rail included, must clear the centred cast bars too; each layout is a call of its own, so a test file can build one screen in one layout inside the hosted runner's CPU budget. With only set to a piece's key (crestRail) or a list of keys, only those pieces are measured, with no hawk perches, so a warrior's, paladin's, rogue's, priest's, druid's or shaman's rail, the rogue's vial, the warrior's shield and the paladin's hammer, are checked alone (test-actionbars-crest-melee-reach and test-actionbars-crest-healer-reach, each with its 1440 and wide files, and the warrior's other two trees in test-actionbars-crest-melee-reach-warrior and its 1440 and wide files) while their armory pieces are measured by test-actionbars-crest-armory, and the paladin's hammer (crestOrb) is checked alone on each tree (test-actionbars-crest-melee-reach-paladin and its 1440 and wide files), as is the shaman's totem (test-actionbars-crest-healer-reach-totem and its 1440 and wide files), leaving its rail seats' aura sheets to the rail's files. Each crowned buff must show its countdown numbers, which, drawn with two digits, must clear the crest's shown top gem (measured by its drawn pixels; the warrior, priest and druid show one), every rail medal and the same obstacles in both layouts. The pieces that ring the whole crest (moments, the ward, the Auto Shot ring, the cooldown sigils, the five-second ring) are the ring itself and are left out. Each second-rail medal's flight to the crown and its fold home are swept apart from the rest, through the lift's own animation alone, as the circle its drawn pixels reach from their centre, against those obstacles and every other rail medal (each the circle of its seat), at every sample from leaving its seat to settling in the crown and back. Only its own seat is left out, and in the crown only the other medals, and only while each of its textures stays inside the crown's own texture of that name at the largest scale a main seat's landing reaches. With trees and low true the mage, hunter, warlock, rogue, warrior and paladin run once per talent tree named (the mage, hunter, warlock and warrior their first tree when none is named), and the priest, druid and shaman run once per tree named in either layout (test-actionbars-crest-healer-reach-trees and its 1080 file), since their trees change which medals stand where and which fly; the shown orb, bow, soul shard, vial, shield, hammer or totem and each of that tree's sheets and rail seat aura sheets among the measured textures; the hunter knows Expose Prey, so on Survival its bow follows the window, the warlock knows Decimation and Apocalypse, so on Demonology its shard follows Decimation's window and on Destruction holds a half for each of Flame and Shadow, each half's light and meniscus measured, and the paladin knows Vengeance, so on Retribution its hammer follows the stacks. A class name such as SHAMAN/Troll runs an attainable build (ATTAINABLE) on its own tree, knowing only its own spells, and expects the rail seats and second rail that build leaves over beside the totem holding its tree's great cooldown (test-actionbars-crest-healer-reach-shaman). Without trees the rogue, paladin, priest, druid and shaman run on the lit story's own tree, the vial or hammer measured whenever it is. A seat cut from a full second rail stays built, hidden, and draws nothing, so it is left out. With split "slab" the Medallions slab is switched off, and with "moved" bar 2 is moved up 14 units out of line with bar 1, so bars 1 and 2 split and the crest stands on its own Crest Layout element at the joined gap's spot; the action slots are measured where they then stand.
+-- ranged_reach.lua: Reach.Check(sizes, low, classes, trees, only, split) builds the HUD scene's action bars for a hunter, mage and warlock (or the classes named) with every crest tracker lit (RENDER_TRACKERS=lit), and the hunter's hawk perches with their summon lift, at each screen size and asserts that no texture of a break-out piece, at full alpha (a waiting flare at its peak), swept through every pass of the Scale, Rotation and Translation animations on it and on every frame above it, draws a pixel (alpha at least a quarter, read from the texture: an additive RGB aura sheet by its brightest channel, a flipbook sheet folded into one cell, a still cell through its texture coordinates; an addon file the reader cannot read stops the check) on an action slot, the level badge, the player or target frame or either cast bar, or outside the crest's column. The warlock knows every summon and Demonic Sacrifice, so its demon piece builds each demon's mark and each Sacrifice copy, and each of those aura sheets must be among the measured textures. Each class's cooldown rail is measured at its widest, four abilities, the trinket and six round medals on its second rail, with the hunter's pet, its family ability and orders, Immolation Trap, Tranquilizing Shot and a potion known too, against the Medallions cooldown row's placed rows and may reach past the crest's column. With low true each screen is built with Cast bars on unit frames off instead, where the rail must take its own flat row and every crest piece, the rail included, must clear the centred cast bars too; each layout is a call of its own, so a test file can build one screen in one layout inside the hosted runner's CPU budget. With only set to a piece's key (crestRail) or a list of keys, only those pieces are measured, with no hawk perches, so a warrior's, paladin's, rogue's, priest's, druid's or shaman's rail, the rogue's vial, the warrior's shield and the paladin's hammer, are checked alone (test-actionbars-crest-melee-reach and test-actionbars-crest-healer-reach, each with its 1440 and wide files, and the warrior's other two trees in test-actionbars-crest-melee-reach-warrior and its 1440 and wide files) while their armory pieces are measured by test-actionbars-crest-armory, and the paladin's hammer (crestOrb) is checked alone on each tree (test-actionbars-crest-melee-reach-paladin and its 1440 and wide files), as is the shaman's totem (test-actionbars-crest-healer-reach-totem and its 1440 and wide files), leaving its rail seats' aura sheets to the rail's files. Each crowned buff must show its countdown numbers, which, drawn with two digits, must clear the crest's shown top gem (measured by its drawn pixels; the warrior, priest and druid show one), every rail medal and the same obstacles in both layouts. The pieces that ring the whole crest (moments, the ward, the Auto Shot ring, the cooldown sigils, the five-second ring) are the ring itself and are left out. Each second-rail medal's flight to the crown and its fold home are swept apart from the rest, through the lift's own animation alone, as the circle its drawn pixels reach from their centre, against those obstacles and every other rail medal (each the circle of its seat), at every sample from leaving its seat to settling in the crown and back. Only its own seat is left out, and in the crown only the other medals, and only while each of its textures stays inside the crown's own texture of that name at the largest scale a main seat's landing reaches. With trees and low true the mage, hunter, warlock, rogue, warrior and paladin run once per talent tree named (the mage, hunter, warlock and warrior their first tree when none is named), and the priest, druid and shaman run once per tree named in either layout (test-actionbars-crest-healer-reach-trees and its 1080 file), since their trees change which medals stand where and which fly; the shown orb, bow, soul shard, vial, shield, hammer, totem or antlers and each of that tree's sheets and rail seat aura sheets among the measured textures; the hunter knows Expose Prey, so on Survival its bow follows the window, the warlock knows Decimation and Apocalypse, so on Demonology its shard follows Decimation's window and on Destruction holds a half for each of Flame and Shadow, each half's light and meniscus measured, and the paladin knows Vengeance, so on Retribution its hammer follows the stacks. The druid knows Eclipse, Tiger's Fury and Lacerate, so its antlers follow Eclipse on Balance and Tiger's Fury in Cat Form; Reach.Antlers measures them alone on each tree and in both Feral forms (test-actionbars-crest-healer-reach-druid and its 1440, wide and split files), where the antlers' own drawing must also leave every crest cue on a point seat (the top gem, sockets, seeds and pop-offs) uncovered, read pixel by pixel. A class name such as SHAMAN/Troll runs an attainable build (ATTAINABLE) on its own tree, knowing only its own spells, and expects the rail seats and second rail that build leaves over beside the totem holding its tree's great cooldown (test-actionbars-crest-healer-reach-shaman). Without trees the rogue, paladin, priest, druid and shaman run on the lit story's own tree, the vial or hammer measured whenever it is. A seat cut from a full second rail stays built, hidden, and draws nothing, so it is left out. With split "slab" the Medallions slab is switched off, and with "moved" bar 2 is moved up 14 units out of line with bar 1, so bars 1 and 2 split and the crest stands on its own Crest Layout element at the joined gap's spot; the action slots are measured where they then stand.
 local Png = dofile("Tools/regression/png.lua")
 local Scene = dofile("Tools/render/scene.lua")
 local Pose = dofile("Tools/regression/anim_pose.lua")
@@ -180,6 +180,29 @@ local function Content(region)
 	return CONTENT[key]
 end
 
+-- Covers(region, u0, u1, v0, v1) -> whether any of the texture's pixels of alpha 64 or more falls in that share of the region (left,
+-- right, top, bottom); a flipbook sheet folds into one cell, so a pixel any frame draws counts.
+local function Covers(region, u0, u1, v0, v1)
+	local file = tostring(region._state.Texture[1]):gsub("\\", "/"):match("Media/.+$")
+	local runs, w, h = Runs(file)
+	local rows, columns = Cells(region)
+	local cw, ch = w / columns, h / rows
+	for row = 0, rows - 1 do
+		for y = floor(row * ch + v0 * ch), math.ceil(row * ch + v1 * ch) - 1 do
+			local list = runs[y] or {}
+			for column = 0, columns - 1 do
+				local x0, x1 = floor(column * cw + u0 * cw), math.ceil(column * cw + u1 * cw) - 1
+				for i = 1, #list, 2 do
+					if list[i] <= x1 and list[i + 1] >= x0 then return true end
+				end
+			end
+		end
+	end
+	return false
+end
+
+Reach.Covers = Covers
+
 -- Samples(group) -> the group's offset, turn and scale at each sampled time of its pass (anim_pose.lua), worked out once per group and check.
 local function Samples(group)
 	if not SAMPLES[group] then
@@ -260,7 +283,7 @@ local WIDEST = {
 	PALADIN = { 20216, 1311015, 642, 10310, 10278, 1310994, 5573, 19752, 20066, 10318, 1310897, 20594, 20554, 20049 },
 	ROGUE = { 13750, 13877, 14177, 1856, 5277, 2983, 14183, 14185, 2094, 20554, 20572 },
 	PRIEST = { 14751, 10060, 6346, 19243, 19275, 2651, 1277328, 1277640, 1277335, 1277455, 20594, 20554 },
-	DRUID = { 22812, 22842, 29166, 20748, 9863, 17116, 5229, 5209, 17329, 9821, 20554, 1259799, 20594, 1260270 },
+	DRUID = { 22812, 22842, 29166, 20748, 9863, 17116, 5229, 5209, 17329, 9821, 20554, 1259799, 20594, 1260270, 408248, 5217, 414644 },
 	SHAMAN = { 16166, 1325256, 425336, 16188, 408345, 17364, 1239243, 20572, 20554, 20594, 1260270, 20549, 20600 },
 }
 local SPARES = 6
@@ -298,7 +321,12 @@ local function OrbSheets(ns, Tokens, orb, class)
 		names[#names + 1], names[#names + 2] = art .. "Light" .. step.school, art .. "Meniscus" .. step.school
 	end
 	for _, each in ipairs(own.procs) do
-		if not each.school or each.school == school then
+		-- A proc kept to some forms (the druid's Lacerate in Bear Form) is built only on the piece that follows one of them.
+		local stance = not each.forms
+		for _, id in ipairs(stance and {} or orb.spec.forms or {}) do
+			for _, form in ipairs(each.forms) do stance = stance or id == form end
+		end
+		if stance and (not each.school or each.school == school) then
 			for n = 1, each.stacks and not each.bands and each.stacks or 1 do
 				names[#names + 1] = each.token .. (each.stacks and not each.bands and n or "")
 			end
@@ -412,11 +440,30 @@ function Reach.Check(sizes, low, classes, trees, only, split)
 			for _, box in ipairs(rail) do railed[#railed + 1] = box end
 			local orbed = { unpack(avoid) }
 			for _, box in ipairs(rail) do orbed[#orbed + 1] = box end
+			-- The druid's antlers stand in the crest's opening. The vessel, its opening, the light, its surface line, the burst and
+			-- Lacerate's rim bands are the orb's own round shapes, which every class's sockets sit round by design, and the ring layers
+			-- (rim, cooldown ring, plaque and the RING pieces) are drawn over them on purpose. The antlers' own drawing (the frame,
+			-- the lit moon and the Clearcasting and Swiftness sheets) must leave each cue on a point seat (the top gem, the
+			-- sockets, the seeds and pop-offs) uncovered, pixel for pixel, at every swept pose. A cue drawn on a higher frame
+			-- level stays over the antlers, as Cat Form's Rake and Rip figures do across the opening, so only antler art at or
+			-- above a cue's level can cover it.
+			local cued = {}
+			for _, q in pairs(class == "DRUID" and ns.SlabTrackers.state.forms.crest.pieces or {}) do
+				local seat = q.spec.seat
+				local ring = RING[q.spec.key] or seat == nil or seat == "rim" or seat == "cooldowns" or seat == "plaque"
+				local box = not ring and q:IsShown() and q.spec.key ~= "crestOrb" and solver:rect(q)
+				if box then
+					cued[#cued + 1] = { box, q.spec.key, q:GetFrameLevel() }
+				end
+			end
+			assert(class ~= "DRUID" or #cued > 0, where .. ": the druid's crest cues on point seats are measured against the antlers")
 			assert(#avoid > 16, where .. " " .. class .. ": the action slots, badge, unit frames and cast bars are placed")
 			local checked, demons = 0, {}
 			local pieces = {}
+			-- The druid's antlers are built once per form they follow, so a shift swaps them without building in combat; the
+			-- forms' pieces not shown stay hidden and unplaced and draw nothing, so only the shown one is measured.
 			for _, p in pairs(ns.SlabTrackers.state.forms.crest.pieces) do
-				if Measured(p.spec.key) then
+				if Measured(p.spec.key) and (p.spec.key ~= "crestOrb" or p:IsShown()) then
 					pieces[#pieces + 1] = { key = p.spec.key, regions = RING[p.spec.key] and {} or Textures(p, {}) }
 				end
 			end
@@ -474,6 +521,17 @@ function Reach.Check(sizes, low, classes, trees, only, split)
 							for _, a in ipairs(own) do
 								assert(r <= a[1] or a[3] <= l or t <= a[2] or a[4] <= b, name .. " crosses an action slot, the level badge, a unit frame, a cast bar or the cooldown row")
 							end
+							local art = p.key == "crestOrb" and tostring(texture[1]):gsub("\\", "/"):match("Medallions/Antler/(%a+)%.png$")
+							for _, cue in ipairs(art and not art:match("^Light") and not art:match("^Meniscus") and art ~= "Lacerate" and cued or {}) do
+								local a = cue[1]
+								local x0, x1, y0, y1 = max(l, a[1]), min(r, a[3]), min(t, a[4]), max(b, a[2])
+								if x0 < x1 and y1 < y0 and region:GetParent():GetFrameLevel() >= cue[3] then
+									local cu, cv = content[2] - content[1], content[4] - content[3]
+									local u0, u1 = content[1] + cu * (x0 - l) / (r - l), content[1] + cu * (x1 - l) / (r - l)
+									local v0, v1 = content[3] + cv * (t - y0) / (t - b), content[3] + cv * (t - y1) / (t - b)
+									assert(not Covers(region, u0, u1, v0, v1), name .. " covers the crest's " .. cue[2])
+								end
+							end
 						end
 					end
 				end
@@ -485,6 +543,8 @@ function Reach.Check(sizes, low, classes, trees, only, split)
 				local need = OrbSheets(ns, Tokens, assert(orb, where .. ": the " .. class .. " centrepiece shows"), class)
 				-- The paladin without trees runs on the lit story's tree, whichever that is.
 				assert(class ~= "HUNTER" and (class ~= "PALADIN" or not tree) or (orb.window == true) == (tree == 3), where .. ": the " .. class .. " centrepiece follows its window or stacks on the third tree alone")
+				assert(class ~= "DRUID" or not tree or (orb.window == true) == (tree == 1 or tree == 2 and measured.GetShapeshiftFormID() == 1),
+					where .. ": the druid's antlers follow Eclipse on Balance and Tiger's Fury in Cat Form, and a cooldown otherwise")
 				assert(class ~= "WARLOCK" or not tree or (orb.window == true) == (tree > 1) and (orb.steps ~= nil) == (tree == 3),
 					where .. ": the warlock's shard follows Decimation's window on Demonology and Flame and Shadow on Destruction")
 				-- A run measuring the centrepiece without the rail leaves the rail seats' sheets to the rail's own reach files.
@@ -614,6 +674,22 @@ function Reach.Check(sizes, low, classes, trees, only, split)
 		collectgarbage("collect")
 	end
 	_G.dofile, _G.RENDER_TRACKERS, _G.RENDER_CAST_ON_FRAME = original, nil, nil
+end
+
+-- Antlers(sizes, split) checks the druid's antlers alone in the centred layout on each tree in caster form, then on Feral in Cat
+-- Form (Tiger's Fury's window) and in Bear Form (Frenzied Regeneration with Lacerate's bands), the forms the antlers follow.
+function Reach.Antlers(sizes, split)
+	local getenv, form = os.getenv, nil
+	rawset(os, "getenv", function(name)
+		if name == "RENDER_FORM" then return form end
+		return getenv(name)
+	end)
+	Reach.Check(sizes, true, { "DRUID" }, { 1, 2, 3 }, "crestOrb", split)
+	for _, each in ipairs({ "cat", "bear" }) do
+		form = each
+		Reach.Check(sizes, true, { "DRUID" }, { 2 }, "crestOrb", split)
+	end
+	rawset(os, "getenv", getenv)
 end
 
 return Reach
