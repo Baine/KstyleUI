@@ -118,6 +118,12 @@ function Skins.Scene(key)
 		setup = function(env)
 			Gallery.Setup(env)
 			S.CreateColor(env)
+			local locale = key == "mail" and os.getenv("RENDER_MAIL_LOCALE")
+			if locale then
+				env.GetLocale = function()
+					return locale
+				end
+			end
 			if entry.tooltip then
 				dofile("Tools/regression/tooltips_env.lua").Blizzard(env)
 			end
@@ -140,6 +146,9 @@ function Skins.Scene(key)
 	if key == "legacy" and os.getenv("RENDER_LEGACY_PAGE") == "challenges" then
 		env.LegacySystemFrame.RewardTrackPage:Hide()
 		parts.show[#parts.show + 1] = env.LegacySystemFrame.ChallengesPage
+	end
+	if key == "mail" and os.getenv("RENDER_MAIL_LOCALE") then
+		Windows.MailLocale(env)
 	end
 	if key == "mail" and os.getenv("RENDER_MAIL_TAB") == "send" then
 		env.InboxFrame:Hide()
