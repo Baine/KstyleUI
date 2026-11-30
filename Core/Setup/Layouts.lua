@@ -57,6 +57,7 @@ local THREAT_W, THREAT_H = DAMAGE_W, 112
 local READOUT_H, READOUT_GAP, RAIL_BARS_GAP = 12, 6, 10
 
 local PARTY = { width = 259, height = 5 * 39 + 4 * 13, healer = 5 * 43 + 4 * 13, top = 465, scale = 1.25 }
+local RAID_CARD = { units = 5, groups = 5, across = 4, width = 116, healer = 20, tall = 44, preset = 128, spacing = 9, groupSpacing = 13, pad = 20, gap = 8, tie = 1e-6 }
 
 local FEED_LINES, FEED_PAD = 4, ns.Tokens.Size("radius") + ns.Tokens.Size("gapSmall")
 local FEED_ROW, FEED_GAP = ns.Tokens.Size("lootTile"), ns.Tokens.Size("gapSmall")
@@ -277,7 +278,7 @@ local SHARED_SETTINGS = {
 	{ module = "ActionBars", key = "bar5.showEmpty", value = false },
 	{ module = "ActionBars", key = "bar6.showEmpty", value = false },
 	{ module = "DataBars", key = "strip.menus", value = true },
-	{ module = "GroupFrames", key = "raid.groupsPerRow", value = 4 },
+	{ module = "GroupFrames", key = "raid.groupsPerRow", value = RAID_CARD.across },
 }
 local GRID_ORDER = { "bar1", "bar2", "bar3", "bar4", "bar5", "bar6", "pet", "stance" }
 for i = #GRID_ORDER, 1, -1 do
@@ -636,6 +637,24 @@ function Layouts.PartyScale(width, height)
 	if type(readable) == "table" and readable.size == false then return 1 end
 	if type(party) == "table" and ((party.width or PARTY.width) ~= PARTY.width or (party.height or rows.party) ~= rows.party) then return 1 end
 	return (width and height and ns.Scale.AspectClass(width, height) or ns.Scale.Aspect()) ~= "16:9" and PARTY.scale or 1
+end
+
+function Layouts.RaidCard(name)
+	local loaded = ns.Store.IsLoaded()
+	local saved = loaded and ns.Store.Profile().GroupFrames
+	local auto, presets = type(saved) == "table" and saved.auto, type(saved) == "table" and saved.presets
+	if type(presets) == "table" and presets.raid == "Healer" then
+		return RAID_CARD.preset, RAID_CARD.tall
+	end
+	local height = (ROWS[name] or ROWS.DPS).raid
+	if loaded and ns.Store.Module("Readability").preset == "Readable" then
+		height = math.max(RAID_CARD.tall, height)
+	end
+	local role = type(UnitGroupRolesAssigned) == "function" and UnitGroupRolesAssigned("player")
+	if type(auto) == "table" and auto.role == false or issecretvalue and issecretvalue(role) or role ~= "HEALER" then
+		return RAID_CARD.width, height
+	end
+	return RAID_CARD.width + RAID_CARD.healer, height
 end
 
 function Layouts.Footprint(name, key, class, style, width, height)
@@ -1736,10 +1755,10 @@ end
 local EXACT_SLACK = 1e-6
 
 local function Place(state, story, i, medal, snap, cut, physicalWidth, physicalHeight, pixelScale)
-	local key, width, height, position, offsetX, offsetY, point, cells
+	local key, width, height, position, offsetX, offsetY, point, cells, raid
 	if i <= #ELEMENTS then
 		local size = state.sizes[i]
-		width, height, offsetX, offsetY, point, key, cells = size[1], size[2], size[3], size[4], size[5], size[6], size[7]
+		width, height, offsetX, offsetY, point, key, cells, raid = size[1], size[2], size[3], size[4], size[5], size[6], size[7], size[8]
 		position = state.positions[key]
 	else
 		position = i == #ELEMENTS + 1 and story.guide or story.quests
@@ -1750,6 +1769,13 @@ local function Place(state, story, i, medal, snap, cut, physicalWidth, physicalH
 	if cells then
 		local cell, gap = snap(cells[3] * pixelScale), snap(cells[4] * pixelScale)
 		w, h = cells[1] * cell + (cells[1] - 1) * gap, cells[2] * cell + (cells[2] - 1) * gap
+	elseif raid then
+		local tie = snap == Round and RAID_CARD.tie or 0
+		local lines = math.ceil(RAID_CARD.groups / RAID_CARD.across)
+		local group = RAID_CARD.units * snap(raid[2] * pixelScale + tie) + (RAID_CARD.units - 1) * snap(RAID_CARD.spacing * pixelScale + tie)
+		local groupSpacing = snap(RAID_CARD.groupSpacing * pixelScale + tie)
+		w = RAID_CARD.across * snap(raid[1] * pixelScale + tie) + (RAID_CARD.across - 1) * groupSpacing + snap(2 * RAID_CARD.pad * pixelScale + tie)
+		h = lines * group + (lines - 1) * groupSpacing + snap(raid[3] * pixelScale + tie)
 	else
 		w, h = snap(width * pixelScale), snap(height * pixelScale)
 	end
@@ -1851,7 +1877,9 @@ function Layouts.PrepareFits(name, physicalWidth, physicalHeight, enabled, posit
 				cells = { columns, lines, size, gap }
 			end
 		end
-		state.sizes[i] = { width, height, offsetX, offsetY, OFFSETS[layout[key].anchor] or OFFSETS.CENTER, key, cells }
+		local raid = style == "frames" and key == "groupframes.raid" and { Layouts.RaidCard(name) } or nil
+		if raid then raid[3] = 2 * RAID_CARD.pad + ns.Widgets.SECTION_CAP_HEIGHT + RAID_CARD.gap end
+		state.sizes[i] = { width, height, offsetX, offsetY, OFFSETS[layout[key].anchor] or OFFSETS.CENTER, key, cells, raid }
 	end
 	local rectCount = #ELEMENTS + 2
 	for _ in pairs(Layouts.MEDALLIONS_MEDALS) do
@@ -2010,7 +2038,7 @@ function Layouts.ScaleLimit(physicalWidth, physicalHeight, preset, enabled, styl
 	end
 	style = STYLES[style] and style or style == nil and ns.HudStyle.Current() or "frames"
 	local signature = style .. (Layouts.ThirdBarFinished() and "finished" or "legacy") .. table.concat(flags) .. (enabled["meters.damage2"] and "2" or "") .. Layouts.ActionBarSignature(style)
-		.. (style == "medallions" and Layouts.CrestKey() or "") .. Layouts.PartyScale(physicalWidth, physicalHeight)
+		.. (style == "medallions" and Layouts.CrestKey() or "raid" .. table.concat({ Layouts.RaidCard(preset) }, "x")) .. Layouts.PartyScale(physicalWidth, physicalHeight)
 	local cached = limits[preset]
 	if cached and cached.width == physicalWidth and cached.height == physicalHeight and cached.signature == signature then
 		return cached.scale, cached.fits
