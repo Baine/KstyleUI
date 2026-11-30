@@ -1,4 +1,4 @@
--- test-unitframes-pips.lua: the class-themed combo point row (on by default) draws Widgets.ClassPip daggers for a rogue and claws for a cat-form druid over the plain pips' places; every lit layer is a one-point status bar fed the raw count now, before, or at the maximum; a power event plays the gain, spend and maximum fades only when motion allows, a target change and Off show the end states, transient layers are hidden rather than alpha 0, nothing runs OnUpdate and no cue loops (only a lit piece's aura, at Full), under Medallions the row gives way to the crest's crown only while it shows and a cat-form druid's bar sits above it, and switching the pips off restores the plain ones; a paladin or warlock shows nothing, as before.
+-- test-unitframes-pips.lua: the class-themed combo point row (on by default) draws Widgets.ClassPip daggers for a rogue and claws for a cat-form druid over the plain pips' places; every lit layer is a one-point status bar fed the raw count now, before, or at the maximum; a power event plays the gain, spend and maximum fades only when motion allows and, for a readable count, only on the pips it lit or spent, a fade fed a readable count that lights nothing staying hidden and one still playing on a held pip keeping the value it started on, a target change and Off show the end states, transient layers are hidden rather than alpha 0, nothing runs OnUpdate and no cue loops (only a lit piece's aura, at Full), under Medallions the row gives way to the crest's crown only while it shows and a cat-form druid's bar sits above it, and switching the pips off restores the plain ones; a paladin or warlock shows nothing, as before.
 local U = dofile("Tools/regression/unitframes_env.lua")
 local Budget = dofile("Tools/regression/path_budget.lua")
 local W = U.W
@@ -115,7 +115,8 @@ for _, bar in ipairs(Bars(P)) do
 	assert(not bar._scripts.OnUpdate, "no layer runs OnUpdate")
 end
 
--- A gain under restriction: the layers get the secret count, and the fades play.
+-- A gain under restriction: the layers get the secret count, and the fades fed it play; the ones fed the readable 0 before light
+-- nothing and stay hidden.
 env._restricted = true
 Points(env, 2)
 for _, p in ipairs(P.pips) do
@@ -126,13 +127,25 @@ for _, p in ipairs(P.pips) do
 	end
 end
 shown, playing = Moving(P)
-assert(shown == 6 * 5 and playing == 6 * 5, "a gain shows and plays every transient layer, got " .. shown .. " and " .. playing)
+assert(shown == 3 * 5 and playing == 3 * 5, "a secret gain shows and plays the slide, flare and glint on every pip, got " .. shown .. " and " .. playing)
 assert(P.pips[3].blade.anim:IsPlaying() and P.pips[3].halo.anim:IsPlaying(), "the lit layers hold and fade in")
 assert(Loops(P) == 0, "no cue loops below the maximum")
 Points(env, 0)
 local was = W.LastCall(P.pips[2].ember, "SetValue")[1]
 assert(env.issecretvalue(was) and Reveal(was) == 2, "a spend drains the pips lit before with the secret count before, kept unread")
+-- Counts faster than the fades: a readable four after a secret 0 replays every pip, and a five before those fades end leaves the four
+-- held pips' drains and glows before on the secret 0 they started from, which lights nothing, instead of the lit art a readable 4 lights.
 env._restricted = false
+Points(env, 4)
+Points(env, 5)
+for i = 1, 4 do
+	for _, key in ipairs({ "haloWas", "ember", "slash" }) do
+		local bar = P.pips[i][key]
+		local value = W.LastCall(bar, "SetValue")[1]
+		assert(bar.anim:IsPlaying() and env.issecretvalue(value) and Reveal(value) == 0, "held pip " .. i .. "'s " .. key .. " keeps playing from the secret 0 it started on")
+	end
+end
+Points(env, 0)
 noErrors(env, K, "secret gain")
 
 -- Rising heat: each point lights its share of the row's glow, easing in when motion allows; ActionBars' switch hides it.
@@ -168,7 +181,7 @@ shown, playing = Moving(P)
 assert(shown == 0 and playing == 0 and not P.pips[4].blade.anim:IsPlaying(), "Off plays nothing")
 K.Options.Write("Medallions", "motion", "calm")
 Points(env, 5)
-assert(Moving(P) == 6 * 5, "Calm plays the fades")
+assert(Moving(P) == 2 + 5, "Calm plays the gained pip's slide and flare and every glint at the maximum")
 K.Options.Write("Medallions", "motion", "full")
 Points(env, 5)
 assert(Loops(P) == 0 and Auras(P) == 5, "at the maximum at Full no cue loops, only the five daggers' auras")
@@ -176,7 +189,7 @@ noErrors(env, K, "motion")
 
 -- Turning motion Off settles a row that is still playing at once (review 678 #4).
 Points(env, 2)
-assert(P.pips[2].flare.anim:IsPlaying() and P.row.was.anim:IsPlaying(), "a spend is playing")
+assert(P.pips[3].ember.anim:IsPlaying() and P.row.was.anim:IsPlaying(), "a spend is playing")
 K.Options.Write("Medallions", "motion", "off")
 assert(Moving(P) == 0 and not P.row.was.anim:IsPlaying() and not P.row.was:IsShown(), "Off settles the playing row at once")
 K.Options.Write("Medallions", "motion", "full")
