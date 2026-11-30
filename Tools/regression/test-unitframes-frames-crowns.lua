@@ -1,4 +1,4 @@
--- test-unitframes-frames-crowns.lua: under Frames the player's class resource row holds the crowns the game feeds, upright, as the rogue's daggers stand: a warrior's 5 banners, a priest's 5 candles (with Shadow Weaving only), a mage's 4 shards, a hunter's 3 arrows, a bear's 5 talons standing on its druid bar, which keeps its own height and place and a shaman's 3 Lightning Shield storm orbs; each piece is the dagger's size, centred on the plain pips' places, its glow and lit art application bars Blizzard's aura slots feed (Immediate at Motion Off), the full row glows at the maximum, and the row has a mover; Class-themed pips off, Medallions or no source shows nothing; a spellbook update brings a learnt crown and secret auras put the build off until combat ends.
+-- test-unitframes-frames-crowns.lua: under Frames the player's class resource row holds the crowns the game feeds, upright, as the rogue's daggers stand: a warrior's 5 banners, a priest's 5 candles (with Shadow Weaving only), a mage's 4 shards, a hunter's 3 arrows, a bear's 5 talons standing on its druid bar's fill (one pixel lower than clear of it, so their glow clears the Frames swing timer on small screens), which sits where a cat's does (in the row's middle at full height without them, and keeping a pixel, as a cat's does, in a 6-unit row), and a shaman's 3 Lightning Shield storm orbs; each piece is the dagger's size, centred on the plain pips' places, its glow and lit art application bars Blizzard's aura slots feed (Immediate at Motion Off), the full row glows at the maximum, and the row has a mover; Class-themed pips off, Medallions or no source shows nothing; a spellbook update brings a learnt crown and secret auras put the build off until combat ends.
 local U = dofile("Tools/regression/unitframes_env.lua")
 local Slots = dofile("Tools/regression/aura_slots.lua")
 local W = U.W
@@ -136,8 +136,8 @@ for _, class in ipairs(ORDER) do
 		local point, anchor, rel, x, y = p.frame:GetPoint(1)
 		local mirror = select(4, crown.pips[n + 1 - i].frame:GetPoint(1))
 		local centred = anchor == R.pips[3] and y == 0
-		if class == "DRUID" then centred = point == "BOTTOM" and anchor == R.mana and rel == "TOP" and y > 0 end
-		assert(centred and math.abs(x + mirror) < 1e-6, class .. " piece " .. i .. " is centred on the plain pips' places (a bear's standing clear on its druid bar)")
+		if class == "DRUID" then centred = point == "BOTTOM" and anchor == R.mana and rel == "TOP" and y == 0 end
+		assert(centred and math.abs(x + mirror) < 1e-6, class .. " piece " .. i .. " is centred on the plain pips' places (a bear's standing on its druid bar's fill)")
 		assert(not p.frame._scripts.OnUpdate, class .. ": no piece runs OnUpdate")
 	end
 	if n == 5 then
@@ -148,11 +148,26 @@ for _, class in ipairs(ORDER) do
 	end
 	if class == "DRUID" then
 		assert(R.showMana and R.mana:IsShown(), "a bear keeps its druid bar under the talons")
+		-- Standing on the druid bar in the row's middle, the talons reached up into the swing timer the Frames layout
+		-- stacks above the row; seated along the row's foot, where a cat's druid bar sits, they stand as low as its claws.
 		local place, height = { R.mana:GetPoint(1) }, R.mana.opts.height
+		local catBar = cns.Resource.state.mana
+		local cat = { catBar:GetPoint(1) }
+		assert(height == catBar.opts.height and place[4] == cat[4] and place[5] == cat[5], "the talons seat the druid bar where a cat's sits, at its height (" .. height .. " at " .. place[5] .. ", a cat's " .. catBar.opts.height .. " at " .. cat[5] .. ")")
 		K.Options.Write("UnitFrames", "resource.classPips", false)
-		local plain = { R.mana:GetPoint(1) }
-		assert(height == R.mana.opts.height and height == ns.Resource.MANA_MAX and plain[4] == place[4] and plain[5] == place[5], "the talons leave the druid bar its full height and place, as without them (" .. height .. " at " .. place[5] .. ")")
+		local plain, rowHeight = { R.mana:GetPoint(1) }, K.Setup.Layouts.Element("unitframes.resource").height
+		assert(R.mana.opts.height == ns.Resource.MANA_MAX and math.abs(plain[5] + (rowHeight - ns.Resource.MANA_MAX) / 2) < 1e-6, "without the talons the druid bar keeps its full height in the row's middle (" .. R.mana.opts.height .. " at " .. plain[5] .. ")")
 		K.Options.Write("UnitFrames", "resource.classPips", true)
+		-- A row resized to 6 units, one unit a pixel: the foot seat is the row's (6 - 2) / 2 = 2-unit mana share, all of it
+		-- inside the bar's 2-unit inset from the row's foot, so the bar drew nothing. It keeps one pixel, its top 3 units down.
+		for _, form in ipairs({ { "a bear's", R, K }, { "a cat's", cns.Resource.state, CK } }) do
+			local S, width = form[2], form[2].holder:GetWidth()
+			assert(form[3].Widgets.Border(S.content) == 1, "the test screen draws one unit a pixel")
+			S.holder:SetSize(width, 6)
+			local seat = { S.mana:GetPoint(1) }
+			assert(S.mana:IsShown() and S.mana.opts.height == 1 and seat[5] == -3, form[1] .. " druid bar keeps one pixel in a 6-unit row (" .. S.mana.opts.height .. " at " .. seat[5] .. ")")
+			S.holder:SetSize(width, rowHeight)
+		end
 	end
 
 	local aura = { id = spec.aura, count = 1, harmful = spec.unit == "target", mine = true }
