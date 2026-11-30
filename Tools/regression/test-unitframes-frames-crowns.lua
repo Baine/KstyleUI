@@ -28,7 +28,8 @@ local function Names(e)
 end
 
 -- AGENTS.md, Draw on first show: in game a texture anchored while hidden read IsRectValid false and was not drawn when it
--- showed, so every shown texture of each piece and of its aura's copies is walked. The maximum's glow is not walked yet.
+-- showed, so every shown texture under the crown is walked: each piece, its aura's copies and the full row's glow at the
+-- maximum (KSTY-331: that glow kept an invalid rect).
 local function Undrawn(frame, into)
 	for _, region in ipairs({ frame:GetRegions() }) do
 		if region:IsVisible() and region:GetObjectType() == "Texture" and not region:IsRectValid() then into[#into + 1] = region end
@@ -40,13 +41,7 @@ local function Undrawn(frame, into)
 end
 
 local function Pieces(crown)
-	local into = {}
-	for _, p in ipairs(crown.pips) do
-		Undrawn(p.frame, into)
-		for _, bar in ipairs(p.aura.bars) do Undrawn(bar, into) end
-		if p.aura.lit:IsVisible() then Undrawn(p.aura.lit, into) end
-	end
-	return into
+	return Undrawn(crown.holder, {})
 end
 
 local function New(class, opts)
@@ -81,6 +76,20 @@ local function Lit(env, p)
 	local low = bar:GetMinMaxValues()
 	local value = W.LastCall(bar, "SetValue")
 	return bar:IsShown() and bar:GetParent():IsShown() and value ~= nil and Reveal(env, value[1]) > low
+end
+
+-- The full row's glow is an application bar from one under the full count to it, so it is full only at the maximum.
+local function Full(env, bar)
+	local _, high = bar:GetMinMaxValues()
+	local value = W.LastCall(bar, "SetValue")
+	return bar:IsVisible() and value ~= nil and Reveal(env, value[1]) >= high
+end
+
+-- Dark draws no fill at all: hidden, or fed no more than its minimum, so a part-filled glow fails it as a full one does.
+local function Dark(env, bar)
+	local low = bar:GetMinMaxValues()
+	local value = W.LastCall(bar, "SetValue")
+	return not bar:IsVisible() or value == nil or Reveal(env, value[1]) <= low
 end
 
 local function Clean(env, K, where)
@@ -178,7 +187,7 @@ for _, class in ipairs(ORDER) do
 	assert(#first == 0, class .. ": the first lit piece's aura draws on its first show, before UNIT_AURA, but " .. tostring(first[1] and first[1]:GetTexture()) .. " does not")
 	env.FireEvent("UNIT_AURA", spec.unit, {})
 	assert(Loops() == 1, class .. ": the event burns the first lit piece")
-	assert(not crown.max:IsShown(), class .. ": below the maximum the row does not glow")
+	assert(Dark(env, crown.glow), class .. ": one stack lights none of the full row's glow")
 	local function Warmth(i)
 		local slot = crown.container._slots["heat" .. i]
 		local bar = slot and slot.frame._applicationBar[1]
@@ -191,8 +200,14 @@ for _, class in ipairs(ORDER) do
 	else
 		assert(Warmth(1) and not Warmth(2), class .. ": Rising heat lights one step of the row's glow per stack")
 	end
+	aura.count = n - 1
+	Slots.Set(env, spec.unit, { aura })
+	assert(Dark(env, crown.glow), class .. ": one stack below the maximum the full row's glow draws no fill")
 	aura.count = n
 	Slots.Set(env, spec.unit, { aura })
+	local art, peak = crown.glow:GetStatusBarTexture(), Pieces(crown)
+	assert(Full(env, crown.glow) and art:IsVisible() and art:IsRectValid(), class .. ": the maximum lights the full row's glow and it draws on that first show, before UNIT_AURA")
+	assert(#peak == 0, class .. ": the row draws on its first show at the maximum, but " .. tostring(peak[1] and peak[1]:GetTexture()) .. " does not")
 	env.FireEvent("UNIT_AURA", spec.unit, {})
 	for i, p in ipairs(crown.pips) do
 		assert(p.aura.loop:IsPlaying() and p.aura.lit:IsShown(), class .. ": at Full under Frames the maximum burns piece " .. i)
@@ -204,7 +219,7 @@ for _, class in ipairs(ORDER) do
 	for i, p in ipairs(crown.pips) do
 		assert(Lit(env, p) and env.issecretvalue(W.LastCall(p.blade, "SetValue")[1]), class .. " piece " .. i .. " lights from the game's secret count")
 	end
-	assert(crown.max:IsShown() and crown.glow:GetParent():IsVisible(), class .. ": the full row glows")
+	assert(Full(env, crown.glow), class .. ": the full row glows")
 	if class ~= "PALADIN" then
 		assert(Warmth(n), class .. ": every Rising heat step is warm at the maximum")
 		K.Store.Profile().ActionBars = { crestHeat = false }
@@ -214,7 +229,7 @@ for _, class in ipairs(ORDER) do
 		K.Callbacks.Fire("SettingChanged", "ActionBars", "crestHeat", true)
 		assert(select(2, Warmth(1)):GetAlpha() > 0, class .. ": and brings them back")
 	end
-	assert(tostring(W.LastCall(crown.glow, "SetTexture")[1]):find("Glow", 1, true) and W.LastCall(crown.glow, "SetBlendMode")[1] == "ADD", class .. ": a soft added glow, as under the combo row")
+	assert(tostring(W.LastCall(crown.glow, "SetStatusBarTexture")[1]):find("Glow", 1, true) and W.LastCall(crown.glow:GetStatusBarTexture(), "SetBlendMode")[1] == "ADD", class .. ": a soft added glow, as under the combo row")
 	K.Options.Write("Medallions", "motion", "off")
 	aura.count = 2
 	Slots.Set(env, spec.unit, { aura })
@@ -260,16 +275,24 @@ for _, class in ipairs(ORDER) do
 	-- A row whose auras go secret before any stack shows its still copies first while it may not anchor them, so the
 	-- restriction's end is what anchors them again.
 	local secret = false
-	local senv, SK, sns = New(class, { setup = function(e)
-		e.C_Secrets = e.C_Secrets or {}
-		e.C_Secrets.ShouldAurasBeSecret = function() return secret end
-	end })
-	local scrown = sns.Pips.state.crown
-	secret = true
-	senv.FireEvent("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
-	aura.count = 3
-	Slots.Set(senv, spec.unit, { aura })
-	senv.FireEvent("UNIT_AURA", spec.unit, {})
+	local function Secret(count)
+		local senv, SK, sns = New(class, { setup = function(e)
+			e.C_Secrets = e.C_Secrets or {}
+			e.C_Secrets.ShouldAurasBeSecret = function() return secret end
+		end })
+		secret = true
+		senv.FireEvent("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+		aura.count = count
+		Slots.Set(senv, spec.unit, { aura })
+		senv.FireEvent("UNIT_AURA", spec.unit, {})
+		return senv, SK, sns.Pips.state.crown
+	end
+	local function Burns(c, held)
+		for i, p in ipairs(c.pips) do
+			assert(p.aura.loop:IsPlaying() == (i <= held), class .. ": once the restriction ends piece " .. i .. (i <= held and " burns" or " stays still") .. " for " .. held .. " held stacks")
+		end
+	end
+	local senv, SK, scrown = Secret(3)
 	-- The engine's aura buttons are forbidden to addon code while auras are secret, so the stub's own fields are read.
 	local node = scrown.pips[3].aura.still
 	while node and rawget(node, "_shown") do node = rawget(node, "_parent") end
@@ -278,8 +301,23 @@ for _, class in ipairs(ORDER) do
 	senv.FireEvent("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
 	local undrawn = Pieces(scrown)
 	assert(#undrawn == 0, class .. ": once the restriction ends " .. #undrawn .. " shown row textures still have an invalid rect, the first " .. tostring(undrawn[1] and undrawn[1]:GetTexture()))
-	assert(scrown.pips[3].aura.loop:IsPlaying() and not (scrown.pips[4] and scrown.pips[4].aura.loop:IsPlaying()), class .. ": and its three held stacks burn")
+	Burns(scrown, 3)
 	Clean(senv, SK, class .. " row first shown under secret auras")
+
+	-- KSTY-331: the maximum first reached while auras are secret, when Lua may touch nothing under the aura buttons, shows
+	-- the full row's glow, so it must draw then.
+	senv, SK, scrown = Secret(n)
+	local drawn = Slots.Engine(senv, function()
+		local glow = scrown.glow:GetStatusBarTexture()
+		return Full(senv, scrown.glow) and glow:IsVisible() and glow:IsRectValid()
+	end)
+	assert(drawn, class .. ": a maximum first reached under secret auras shows the full row's glow and it draws then")
+	secret = false
+	senv.FireEvent("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+	undrawn = Pieces(scrown)
+	assert(#undrawn == 0, class .. ": once the restriction ends " .. #undrawn .. " shown row textures still have an invalid rect, the first " .. tostring(undrawn[1] and undrawn[1]:GetTexture()))
+	Burns(scrown, n)
+	Clean(senv, SK, class .. " row first full under secret auras")
 
 	local menv, MK, mns = New(class, { style = "medallions" })
 	assert(not mns.Resource.state.fed and next(mns.Pips.state.fed) == nil, class .. ": under Medallions the unit frames build nothing")

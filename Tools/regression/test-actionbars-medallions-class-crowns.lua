@@ -21,7 +21,8 @@ local SHEETS = { WARRIOR = "Auras\\Pips\\Banner", PRIEST = "Auras\\Pips\\Candle"
 local EXTRA = { "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "UPDATE_SHAPESHIFT_FORM", "PLAYER_REGEN_ENABLED" }
 
 -- AGENTS.md, Draw on first show: in game a texture anchored while hidden read IsRectValid false and was not drawn when it
--- showed, so every shown texture of each piece and of its aura's copies is walked. The maximum's glow is not walked yet.
+-- showed, so every shown texture under the crown is walked: each piece, its aura's copies and the rune ring the maximum
+-- lights (KSTY-331: the ring's glyphs and halo kept an invalid rect at the maximum).
 local function Undrawn(frame, into)
 	for _, region in ipairs({ frame:GetRegions() }) do
 		if region:IsVisible() and region:GetObjectType() == "Texture" and not region:IsRectValid() then into[#into + 1] = region end
@@ -33,13 +34,7 @@ local function Undrawn(frame, into)
 end
 
 local function Pieces(crown)
-	local into = {}
-	for _, p in ipairs(crown.pips) do
-		Undrawn(p.frame, into)
-		for _, bar in ipairs(p.aura.bars) do Undrawn(bar, into) end
-		if p.aura.lit:IsVisible() then Undrawn(p.aura.lit, into) end
-	end
-	return into
+	return Undrawn(crown.holder, {})
 end
 
 local function New(class, opts)
@@ -93,6 +88,21 @@ local function Clean(env, K, where)
 	assert(#env._errors == 0 and K.ErrorCount() == 0, where .. ": " .. tostring(env._errors[1]))
 end
 
+-- The ring's glyphs and halo are each an application bar from one under the full count to it, so each is full only at
+-- the maximum.
+local function Full(env, bar)
+	local _, high = bar:GetMinMaxValues()
+	local value = Last(bar, "SetValue")
+	return bar:IsVisible() and value ~= nil and Reveal(env, value[1]) >= high
+end
+
+-- Dark draws no fill at all: hidden, or fed no more than its minimum, so a part-filled ring fails it as a full one does.
+local function Dark(env, bar)
+	local low = bar:GetMinMaxValues()
+	local value = Last(bar, "SetValue")
+	return not bar:IsVisible() or value == nil or Reveal(env, value[1]) <= low
+end
+
 local function Lit(p)
 	return Slots.Engine(p.env, function()
 		local bar = p.blade
@@ -134,7 +144,9 @@ for _, class in ipairs(ORDER) do
 		assert(not p.blade:GetParent():IsShown(), class .. ": no aura, every piece dormant")
 		assert(not p.frame._scripts.OnUpdate, "no piece runs OnUpdate")
 	end
-	assert(not crown.max:GetParent():IsShown(), class .. ": the ring waits for the maximum")
+	for _, bar in ipairs(crown.ring) do
+		assert(not bar:GetParent():IsShown(), class .. ": the ring waits for the maximum")
+	end
 	assert(K.Widgets.ClassCrown() == S.line, class .. ": the crest tells the unit frames it shows the crown")
 	assert(Listening(env, "PLAYER_TOTEM_UPDATE") == (class == "HUNTER" and 1 or 0), class .. " never listens for totems (a hunter's hawks do)")
 	assert(Listening(env, "UNIT_POWER_FREQUENT") == 0 or class == "DRUID", class .. " does not count combo points")
@@ -151,14 +163,24 @@ for _, class in ipairs(ORDER) do
 		assert(mode == 1 and Last(p.halo, "SetValue")[2] == 0, class .. ": the art eases in over the glow, which lights at once")
 		assert(Lit(p) == (i < spec.count), class .. " piece " .. i .. " at " .. aura.count)
 	end
-	assert(not crown.max:IsShown(), class .. ": below the maximum the ring stays dark")
+	for i, part in ipairs({ "glyphs", "halo" }) do
+		assert(Dark(env, crown.ring[i]), class .. ": one stack below the maximum, no fill shows in the ring's " .. part)
+	end
 	aura.count = spec.count
 	Slots.Set(env, spec.unit, { aura })
-	assert(crown.max:IsShown() and crown.max:GetParent():IsShown(), class .. ": the maximum lights the ring")
+	-- The engine lights the maximum before the addon hears UNIT_AURA, so the ring draws on that first show without the event.
+	for i, part in ipairs({ "glyphs", "halo" }) do
+		local art = crown.ring[i]:GetStatusBarTexture()
+		assert(Full(env, crown.ring[i]) and art:IsVisible() and art:IsRectValid(), class .. ": the maximum lights the ring's " .. part .. " and they draw on that first show, before UNIT_AURA")
+	end
+	local undrawn = Pieces(crown)
+	assert(#undrawn == 0, class .. ": the crown draws on its first show at the maximum, but " .. tostring(undrawn[1] and undrawn[1]:GetTexture()) .. " does not")
 	local r, g, b = K.Theme.ClassColor(class)
-	local glyphs = crown.max._kids[1]._regions[1]
-	local vr, vg, vb = unpack(Last(glyphs, "SetVertexColor"))
-	assert(vr == r and vg == g and vb == b and tostring(Last(glyphs, "SetTexture")[1]):find("RuneGlyphs", 1, true), class .. ": in the class colour")
+	for _, bar in ipairs(crown.ring) do
+		local vr, vg, vb = unpack(Last(bar, "SetStatusBarColor"))
+		assert(vr == r and vg == g and vb == b, class .. ": in the class colour")
+	end
+	assert(tostring(Last(crown.ring[1], "SetStatusBarTexture")[1]):find("RuneGlyphs", 1, true), class .. ": the ring's glyphs")
 
 	-- Motion Off binds Immediate; the aura going clears every piece at once.
 	K.Options.Write("Medallions", "motion", "off")
@@ -244,10 +266,10 @@ do
 		assert(f.button._applicationBar, "the talons were bound while the game allowed it")
 	end
 	bear.pips[5].env = env
-	assert(bear.holder:IsShown() and Lit(bear.pips[5]) and Slots.Engine(env, bear.max.IsShown, bear.max), "so five Lacerate stacks light every talon and the ring")
+	assert(bear.holder:IsShown() and Lit(bear.pips[5]) and Slots.Engine(env, Full, env, bear.ring[1]), "so five Lacerate stacks light every talon and the ring")
 	local r, g, b = K.Theme.ClassColor("DRUID")
-	for _, t in ipairs(bear.ring) do
-		local vr, vg, vb = unpack(Last(t, "SetVertexColor") or {})
+	for _, bar in ipairs(bear.ring) do
+		local vr, vg, vb = unpack(Last(bar, "SetStatusBarColor") or {})
 		assert(vr == r and vg == g and vb == b, "the ring wears the druid's colour, tinted when the talons were built")
 	end
 	Clean(env, K, "first bear form")
@@ -273,8 +295,8 @@ do
 	local env, K, ns = New("MAGE")
 	K.Theme.SetPalette({ MAGE = { r = 0.77, g = 0.12, b = 0.33 } }, 0)
 	env.RunTimers()
-	for _, frame in ipairs(ns.SlabCrown.state.crown.max._kids) do
-		local r, g, b = unpack(Last(frame._regions[1], "SetVertexColor"))
+	for _, bar in ipairs(ns.SlabCrown.state.crown.ring) do
+		local r, g, b = unpack(Last(bar, "SetStatusBarColor"))
 		assert(r == 0.77 and g == 0.12 and b == 0.33, "the ring takes the edited class colour")
 	end
 	Clean(env, K, "palette")
@@ -452,20 +474,28 @@ for _, class in ipairs(ORDER) do
 
 	-- A crest whose auras go secret before any stack shows its still copies first while it may not anchor them, so the
 	-- restriction's end is what anchors them again.
-	local senv, SK, sns = New(class, { setup = function(e)
-		e.C_Secrets = { ShouldAurasBeSecret = function() return e._aurasSecret == true end }
-		local base = e.C_Spell.GetSpellName
-		e.C_Spell.GetSpellName = function(id) return NAMES[id] or base(id) end
-		Slots.Readings(e)
-	end })
-	local scrown = sns.SlabCrown.state.crown
-	senv.SetTarget(true)
-	senv.RunTimers()
-	senv._aurasSecret = true
-	senv.FireEvent("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
-	stack.count = 3
-	Slots.Set(senv, spec.unit, { stack })
-	senv.FireEvent("UNIT_AURA", spec.unit, {})
+	local function Secret(count)
+		local senv, SK, sns = New(class, { setup = function(e)
+			e.C_Secrets = { ShouldAurasBeSecret = function() return e._aurasSecret == true end }
+			local base = e.C_Spell.GetSpellName
+			e.C_Spell.GetSpellName = function(id) return NAMES[id] or base(id) end
+			Slots.Readings(e)
+		end })
+		senv.SetTarget(true)
+		senv.RunTimers()
+		senv._aurasSecret = true
+		senv.FireEvent("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+		stack.count = count
+		Slots.Set(senv, spec.unit, { stack })
+		senv.FireEvent("UNIT_AURA", spec.unit, {})
+		return senv, SK, sns.SlabCrown.state.crown
+	end
+	local function Loops(c)
+		local lit = {}
+		for i, p in ipairs(c.pips) do lit[i] = p.aura.loop:IsPlaying() and "1" or "0" end
+		return table.concat(lit)
+	end
+	local senv, SK, scrown = Secret(3)
 	-- The engine's aura buttons are forbidden to addon code while auras are secret, so the stub's own fields are read.
 	local node = scrown.pips[3].aura.still
 	while node and rawget(node, "_shown") do node = rawget(node, "_parent") end
@@ -474,8 +504,25 @@ for _, class in ipairs(ORDER) do
 	senv.FireEvent("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
 	local undrawn = Pieces(scrown)
 	assert(#undrawn == 0, class .. ": once the restriction ends " .. #undrawn .. " shown crown textures still have an invalid rect, the first " .. tostring(undrawn[1] and undrawn[1]:GetTexture()))
-	assert(scrown.pips[3].aura.loop:IsPlaying() and not (scrown.pips[4] and scrown.pips[4].aura.loop:IsPlaying()), class .. ": and its three held stacks burn")
+	assert(Loops(scrown) == Want(3), class .. ": and its three held stacks burn, no more: " .. Loops(scrown))
 	Clean(senv, SK, class .. " crown first shown under secret auras")
+
+	-- KSTY-331: the maximum first reached while auras are secret, when Lua may touch nothing under the aura buttons, shows
+	-- the ring's glyphs and halo, so they must draw then.
+	senv, SK, scrown = Secret(spec.count)
+	for i, part in ipairs({ "glyphs", "halo" }) do
+		local drawn = Slots.Engine(senv, function()
+			local art = scrown.ring[i]:GetStatusBarTexture()
+			return Full(senv, scrown.ring[i]) and art:IsVisible() and art:IsRectValid()
+		end)
+		assert(drawn, class .. ": a maximum first reached under secret auras shows the ring's " .. part .. " and they draw then")
+	end
+	senv._aurasSecret = false
+	senv.FireEvent("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+	undrawn = Pieces(scrown)
+	assert(#undrawn == 0, class .. ": once the restriction ends " .. #undrawn .. " shown crown textures still have an invalid rect, the first " .. tostring(undrawn[1] and undrawn[1]:GetTexture()))
+	assert(Loops(scrown) == Want(spec.count), class .. ": and every held stack burns: " .. Loops(scrown))
+	Clean(senv, SK, class .. " crown first full under secret auras")
 end
 
 -- The hunter's arrows stay clear of the hawk perches.

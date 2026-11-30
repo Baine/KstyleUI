@@ -2,7 +2,7 @@
 local _, ns = ...
 
 local K = KstyleUI
-local Widgets, Tokens, Effects = K.Widgets, K.Tokens, K.Effects
+local Widgets, Effects = K.Widgets, K.Effects
 local cos, sin, rad = math.cos, math.sin, math.rad
 local IsSecret = Widgets.IsSecret
 
@@ -62,15 +62,10 @@ end
 local function Ring(fed, hub)
 	local ring = {}
 	for _, part in ipairs({ { "medRuneGlyphs", 1, hub:GetFrameLevel() + 1 }, { "glow", RING_HALO, math.max(0, hub:GetFrameLevel() - 1) } }) do
-		local frame = CreateFrame("Frame", nil, fed.max)
-		frame:SetFrameLevel(part[3])
-		frame:SetAllPoints(hub)
-		local t = frame:CreateTexture(nil, "ARTWORK")
-		t:SetTexture((Tokens.Texture(part[1])))
-		t:SetBlendMode("ADD")
-		t:SetPoint("CENTER", hub, "CENTER", 0, 0)
-		Widgets.Size(t, ns.Slab.RING * part[2], ns.Slab.RING * part[2])
-		ring[#ring + 1] = t
+		local bar, place = fed:AtMax(part[3], part[1], "white")
+		place:SetPoint("CENTER", hub, "CENTER", 0, 0)
+		Widgets.Size(place, ns.Slab.RING * part[2], ns.Slab.RING * part[2])
+		ring[#ring + 1] = bar
 	end
 	return ring
 end
@@ -182,8 +177,8 @@ function Crown.Update(event)
 			end
 			if open then
 				local r, g, b = K.Theme.ClassColor(name == "BEAR" and "DRUID" or name)
-				for _, t in ipairs(c.ring) do
-					t:SetVertexColor(r, g, b)
+				for _, bar in ipairs(c.ring) do
+					bar:SetStatusBarColor(r, g, b)
 				end
 			end
 		end
