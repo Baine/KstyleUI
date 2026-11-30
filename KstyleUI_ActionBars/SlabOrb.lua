@@ -1,4 +1,4 @@
--- SlabOrb.lua: each class's centrepiece in the crest's opening, the mage's power orb, the hunter's bow, the rogue's vial, the warrior's shield, the paladin's hammer and the warlock's soul shard (docs/medallions-effects.md#mage-power-orb, #hunters-bow, #rogues-vial, #warriors-shield, #paladins-hammer, #warlocks-soul-shard).
+-- SlabOrb.lua: each class's centrepiece in the crest's opening, the mage's power orb, the hunter's bow, the rogue's vial, the warrior's shield, the paladin's hammer, the warlock's soul shard and the shaman's totem (docs/medallions-effects.md#mage-power-orb, #hunters-bow, #rogues-vial, #warriors-shield, #paladins-hammer, #warlocks-soul-shard, #shamans-totem).
 local _, ns = ...
 
 local K = KstyleUI
@@ -104,6 +104,24 @@ local CLASSES = {
 			{ token = "hammerReckoning", spells = { 1326084 }, stacks = 4, bands = true, school = "Prot" },
 		},
 	},
+	SHAMAN = {
+		art = "totem", overlay = "totemFrame", blend = "BLEND", burst = "medBurstShaman", flare = CLEAR_BURST, compact = true,
+		levels = { spent = 2, overlay = 3, ready = 4, timer = 4, flare = 5, procs = 6 },
+		trees = {
+			{ school = "Elemental", great = { 16166 } },
+			{ school = "Enhancement", great = { 425336 } },
+			{ school = "Restoration", great = { 16188 } },
+		},
+		fallback = { { 556 }, { 15208, 15207, 10392, 10391, 6041, 943, 915, 548, 529, 403 } },
+		procs = {
+			{ token = "totemStatic", spells = { 16246 }, school = "Elemental" },
+			{ token = "totemGlobe", spells = { 408510 }, stacks = 3, school = "Elemental" },
+			{ token = "totemMaelstrom", spells = { 408505 }, stacks = 5, bands = true, school = "Enhancement" },
+			{ token = "totemStormstrike", spells = { 1238931 }, school = "Enhancement" },
+			{ token = "totemSwift", spells = { 16188 }, school = "Restoration" },
+			{ token = "totemGlobe", spells = { 408510 }, stacks = 3, school = "Restoration" },
+		},
+	},
 }
 Orb.RACES, Orb.CLASSES = RACES, CLASSES
 
@@ -112,8 +130,11 @@ local function Class()
 end
 
 local function Tree()
+	if Orb.tree == nil or not Medals.Locked() then
+		Orb.tree = ns.SlabRail.Tree()
+	end
 	local trees = Class().trees
-	return trees[ns.SlabRail.Tree()] or trees[1]
+	return trees[Orb.tree] or trees[1]
 end
 
 function Orb.School()
@@ -128,20 +149,26 @@ local function On()
 end
 
 function Orb.Window()
-	local tree = Tree()
-	return tree.talent and On() and Medals.Known(tree.talent) or nil
+	if Orb.window == nil or not Medals.Locked() then
+		local tree = Tree()
+		Orb.window = tree.talent and Medals.Known(tree.talent) or false
+	end
+	return On() and Orb.window or nil
 end
 
 function Orb.Spell()
-	local tree = Tree()
-	if tree.talent and Medals.Known(tree.talent) then
-		return nil
+	if Orb.spell ~= nil and Medals.Locked() then
+		return Orb.spell or nil
 	end
-	local id = tree.great and Medals.Known(tree.great)
-	for _, spells in ipairs(Class().fallback) do
-		id = id or Medals.Known(spells)
+	local tree, id = Tree(), false
+	if not (tree.talent and Medals.Known(tree.talent)) then
+		id = tree.great and Medals.Known(tree.great)
+		for _, spells in ipairs(Class().fallback) do
+			id = id or Medals.Known(spells)
+		end
 	end
-	return id
+	Orb.spell = id or false
+	return id or nil
 end
 
 function Orb.Want()
