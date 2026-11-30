@@ -21,14 +21,19 @@ for _, screen in ipairs({ { 1920, 1080 }, { 2560, 1440 } }) do
 	local _, _, _, _, cell, gap = K.Setup.Layouts.MedallionsGroup(K.Scale.Aspect())
 	assert(#env._errors == 0 and K.ErrorCount() == 0, AB.Errors(env))
 
-	-- Saved with the slab off before this switch: bars at their own larger size, under the crest.
+	-- Saved with the slab off before this switch: bars at their own larger size in places the profile saved where they
+	-- stood. Each place holds its bar's centre, so the larger bars reach under the crest; in their default places they
+	-- grow away from it and clear it (below).
 	local saved = AB.CoreEnv.DeepCopy(env.KstyleUIDB)
 	local bars = saved.profiles[profile].ActionBars
 	bars.slab, bars.slabApplied, bars.slabPrevious = false, nil, nil
+	local placed = {}
 	for _, key in ipairs({ "bar1", "bar2" }) do
 		bars[key].size, bars[key].spacing, bars[key].rows, bars[key].perRow = 50, 4, 1, 12
+		local at = K.Layout.Get("actionbars." .. key)
+		placed["medallions:actionbars." .. key] = { anchor = at.anchor, x = at.x, y = at.y }
 	end
-	saved.layouts = {}
+	saved.layouts = { [profile] = placed }
 	local old, OK, ons = AB.New({ width = width, height = height, class = "WARLOCK", saved = AB.CoreEnv.DeepCopy(saved), setup = function(e) e._resolveRects = true end })
 	AB.Hiding(old)
 	AB.Enable(old, OK)
@@ -72,6 +77,7 @@ for _, screen in ipairs({ { 1920, 1080 }, { 2560, 1440 } }) do
 	local fresh = PK.Store.ProfileName()
 	assert(PK.Store.CopyProfile(fresh, "Old"))
 	pick.KstyleUIDB.profiles.Old.ActionBars = AB.CoreEnv.DeepCopy(bars)
+	pick.KstyleUIDB.layouts.Old = AB.CoreEnv.DeepCopy(placed)
 	pick.SetCombat(true)
 	assert(PK.Store.SetProfile("Old"))
 	pick.RunTimers()
@@ -82,17 +88,19 @@ for _, screen in ipairs({ { 1920, 1080 }, { 2560, 1440 } }) do
 	assert(pcfg.slabApplied == "detached" and math.abs(pcfg.bar2.size - cell) < 1e-6, what .. " slab off before, chosen in combat: the socket size once combat ends")
 	assert(#pick._errors == 0 and PK.ErrorCount() == 0 and #pick._blocked == 0, AB.Errors(pick))
 
-	-- Saved with the slab off at a grid that clears the crest, with the crest off, with bars 1 and 2 hidden, or with only
-	-- empty sockets over the crest and Show empty buttons off: nothing is rewritten.
-	for _, case in ipairs({ { size = 24, crest = true }, { size = 50, crest = false }, { size = 50, crest = true, hidden = true }, { size = 50, crest = true, empty = true } }) do
+	-- Saved with the slab off at a grid that clears the crest, at the larger size in the default places, with the crest
+	-- off, with bars 1 and 2 hidden, or with only empty sockets over the crest and Show empty buttons off: nothing is
+	-- rewritten.
+	for _, case in ipairs({ { size = 24, crest = true }, { size = 50, crest = true, unplaced = true }, { size = 50, crest = false }, { size = 50, crest = true, hidden = true }, { size = 50, crest = true, empty = true } }) do
 		local clear = AB.CoreEnv.DeepCopy(saved)
+		if case.unplaced then clear.layouts = {} end
 		local cb = clear.profiles[profile].ActionBars
 		cb.crest = case.crest
 		if case.empty then
 			for _, key in ipairs({ "bar1", "bar2" }) do cb[key].showEmpty = false end
 		end
 		if case.hidden then
-			clear.layouts[profile] = { ["actionbars.bar1"] = { shown = "never" }, ["actionbars.bar2"] = { shown = "never" } }
+			for _, key in ipairs({ "actionbars.bar1", "actionbars.bar2" }) do clear.layouts[profile][key] = { shown = "never" } end
 		end
 		for _, key in ipairs({ "bar1", "bar2" }) do cb[key].size = case.size end
 		local cenv, CK, cns = AB.New({ width = width, height = height, class = "WARLOCK", saved = clear, setup = function(e) e._resolveRects = true end })
@@ -100,9 +108,11 @@ for _, screen in ipairs({ { 1920, 1080 }, { 2560, 1440 } }) do
 		AB.Enable(cenv, CK)
 		cenv.RunTimers()
 		local ccfg = CK.Store.Module("ActionBars")
-		assert(ccfg.bar1.size == case.size and ccfg.bar2.size == case.size and ccfg.bar2.spacing == 4 and next(ccfg.slabPrevious) == nil, what .. " slab off before at " .. case.size .. ": the grid stays")
+		local label = what .. " slab off before at " .. case.size .. (case.unplaced and " in the default places" or case.hidden and " with bars 1 and 2 hidden"
+			or case.empty and " with only empty sockets over the crest" or not case.crest and " with the crest off" or "")
+		assert(ccfg.bar1.size == case.size and ccfg.bar2.size == case.size and ccfg.bar2.spacing == 4 and next(ccfg.slabPrevious) == nil, label .. ": the grid stays")
 		if case.crest then
-			assert(ccfg.slabApplied == "detached" and cns.Slab.Covered() == false, what .. " slab off before at " .. case.size .. ": checked once, clear of the crest")
+			assert(ccfg.slabApplied == "detached" and cns.Slab.Covered() == false, label .. ": checked once, clear of the crest")
 		end
 		assert(#cenv._errors == 0 and CK.ErrorCount() == 0, AB.Errors(cenv))
 	end
