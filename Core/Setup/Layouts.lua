@@ -1243,6 +1243,19 @@ function Layouts.RailStack(class, name, key)
 	return { anchor = base.anchor, x = base.x, y = y }
 end
 
+function Layouts.TraySides(class, name, key)
+	local bars = ns.Store.IsLoaded() and ns.Store.Module("ActionBars") or {}
+	local base = layouts[name] and layouts[name][key]
+	if not base then return end
+	local width = 0
+	for _, bar in ipairs({ "bar1", "bar2" }) do
+		if (bars[bar] or {}).enabled ~= false then width = math.max(width, (Layouts.ActionBarFootprint(class, "actionbars." .. bar, "frames"))) end
+	end
+	local push = width / 2 + (bars.useTray ~= false and TRAY_PAD or 0) - TRAY_WIDTH / 2
+	if push <= 0 then return end
+	return { anchor = base.anchor, x = base.x + (base.x < 0 and -push or push), y = base.y }
+end
+
 function Layouts.Aspect(class, style, name, key)
 	if key == "unitframes.resource" and (style == "medallions" or style == "frames" and ns.HudStyle.Current() == "medallions") then
 		return Layouts.ExtraBarsPlace(class, name, key) or PLACES[class].medallions[key] or STYLES.medallions[name][key]
@@ -1265,6 +1278,8 @@ function Layouts.Aspect(class, style, name, key)
 		local stacked = Layouts.RailStack(class, name, key)
 		if stacked then return stacked end
 	end
+	local sides = style == "frames" and (key == "actionbars.pet" or key == "actionbars.stance") and Layouts.TraySides(class, name, key)
+	if sides then return sides end
 	local bar = SLAB_PLACED[key] and Layouts.ActionBarPlace(class, name, key, style)
 	if bar then return bar end
 	if key == "actionbars.bar3" and not Layouts.ThirdBarFinished() then return Layouts.LegacyThirdBar() end
@@ -1390,12 +1405,13 @@ function Layouts.BarLift(class, key, style)
 	style = style or ns.HudStyle.Current()
 	local above = key ~= "unitframes.boss" and (key:match("^unitframes%.") or key:match("^cooldowns%.") or key == "meters.swing" or key == "combattext.player")
 	if not (above or key == "actionbars.bar2" and style ~= "medallions") then return 0 end
+	local grow = style ~= "medallions" and ns.HudStyle.Current() ~= "medallions" and key ~= "unitframes.focus" and key ~= "unitframes.focustarget"
 	local function Extra(bar)
-		local count, rows, size, gap, saved, cfg, _, _, perRow = Layouts.ActionBarGrid(class, bar, nil, style)
+		local count, rows, size, gap, saved, cfg, grid, _, perRow = Layouts.ActionBarGrid(class, bar, nil, style)
 		if cfg.enabled == false then return 0 end
 		local grouped = style == "medallions" and Layouts.SlabJoined(saved)
 		rows = select(2, Layouts.BarShape(count, perRow, rows, not grouped and cfg.orientation or nil))
-		return (rows - 1) * (size + gap)
+		return (rows - 1) * (size + gap) + (grow and math.max(0, size - grid.size) or 0)
 	end
 	local first, second = Extra("actionbars.bar1"), Extra("actionbars.bar2")
 	if style == "medallions" then return math.max(first, second) end
@@ -1404,7 +1420,7 @@ end
 
 function Layouts.LiftSetting(module, key)
 	local field = module == "ActionBars" and key:match("^bar[12]%.(.+)$")
-	return module == "ActionBars" and (key == "slabApplied" or field == "rows" or field == "perRow" or field == "orientation" or field == "buttons" or field == "size" or field == "spacing" or field == "enabled") or false
+	return module == "ActionBars" and (key == "slabApplied" or key == "useTray" or key == "trayColumn" or field == "rows" or field == "perRow" or field == "orientation" or field == "buttons" or field == "size" or field == "spacing" or field == "split" or field == "enabled") or false
 end
 
 function Layouts.Place(name, style, class, key, band)
@@ -1708,17 +1724,23 @@ end
 local EXACT_SLACK = 1e-6
 
 local function Place(state, story, i, medal, snap, cut, physicalWidth, physicalHeight, pixelScale)
-	local key, width, height, position, offsetX, offsetY, point
+	local key, width, height, position, offsetX, offsetY, point, cells
 	if i <= #ELEMENTS then
 		local size = state.sizes[i]
-		width, height, offsetX, offsetY, point, key = size[1], size[2], size[3], size[4], size[5], size[6]
+		width, height, offsetX, offsetY, point, key, cells = size[1], size[2], size[3], size[4], size[5], size[6], size[7]
 		position = state.positions[key]
 	else
 		position = i == #ELEMENTS + 1 and story.guide or story.quests
 		key, width, height = position.key, position.width, position.height
 		point = OFFSETS[position.anchor] or OFFSETS.CENTER
 	end
-	local w, h = snap(width * pixelScale), snap(height * pixelScale)
+	local w, h
+	if cells then
+		local cell, gap = snap(cells[3] * pixelScale), snap(cells[4] * pixelScale)
+		w, h = cells[1] * cell + (cells[1] - 1) * gap, cells[2] * cell + (cells[2] - 1) * gap
+	else
+		w, h = snap(width * pixelScale), snap(height * pixelScale)
+	end
 	if w < 1 then w = 1 end
 	if h < 1 then h = 1 end
 	local left = snap(physicalWidth * point[1] + position.x * pixelScale - w * point[1]) + (offsetX or 0) * pixelScale
@@ -1805,11 +1827,19 @@ function Layouts.PrepareFits(name, physicalWidth, physicalHeight, enabled, posit
 		if style == "medallions" and bars.extraBarsApplied == "beside" and (key == "actionbars.bar4" or key == "actionbars.bar5") then
 			local pad, point = Layouts.MEDALLIONS_SLAB.pad, OFFSETS[layout[key].anchor]
 			width, height, offsetX, offsetY = width + 2 * pad, height + 2 * pad, (2 * point[1] - 1) * pad, (2 * point[2] - 1) * pad
-		elseif (key == "actionbars.pet" or key == "actionbars.stance") and (Layouts.SlabJoined(bars) or Layouts.ActionBarPlace(class, name, key, style)) then
+		elseif style == "medallions" and (key == "actionbars.pet" or key == "actionbars.stance") and (Layouts.SlabJoined(bars) or Layouts.ActionBarPlace(class, name, key, style)) then
 			width, offsetX = width + 2 * Layouts.MEDALLIONS_SIDE.pad, (2 * OFFSETS[layout[key].anchor][1] - 1) * Layouts.MEDALLIONS_SIDE.pad
 		end
 		if key == "meters.threat" and paired then width, height = Layouts.METER_SLOT, DAMAGE_H end
-		state.sizes[i] = { width, height, offsetX, offsetY, OFFSETS[layout[key].anchor] or OFFSETS.CENTER, key }
+		local cells
+		if style == "frames" and (key == "actionbars.pet" or key == "actionbars.stance") then
+			local count, rows, size, gap, _, cfg, _, _, perRow = Layouts.ActionBarGrid(class, key, nil, style)
+			if count then
+				local columns, lines = Layouts.BarShape(count, perRow, rows, cfg.orientation)
+				cells = { columns, lines, size, gap }
+			end
+		end
+		state.sizes[i] = { width, height, offsetX, offsetY, OFFSETS[layout[key].anchor] or OFFSETS.CENTER, key, cells }
 	end
 	local rectCount = #ELEMENTS + 2
 	for _ in pairs(Layouts.MEDALLIONS_MEDALS) do
