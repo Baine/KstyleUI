@@ -1,4 +1,4 @@
--- SlabTrackers.lua: the crest trackers' one lifecycle for every class (docs/medallions-effects.md#crest-trackers lists the API): a class registers its rows with Register, each row a piece built from SlabMedals (or its own builder) only while the class knows its spell and its switch is on, on the crest under Medallions and as a row of medals above the stance bar under Frames; the melee classes' rows live here: a warrior's Battle Shout, the opening and Enrage, a paladin's Seal, Judgement and its Judgement on the target, a rogue's Slice and Dice, Rupture and poison vials, each class's major cooldowns burning round the rim, and the warrior's, paladin's and rogue's crest rails (SlabRail.lua), with Railing and RAIL_ROW for the healers' files; a class's own feed kinds (hooks.kinds) listen only while a piece of that kind is prepared.
+-- SlabTrackers.lua: the crest trackers' one lifecycle for every class (docs/medallions-effects.md#crest-trackers lists the API): a class registers its rows with Register, each row a piece built from SlabMedals (or its own builder) only while the class knows its spell and its switch is on, on the crest under Medallions and under Frames as a strip of medals centred above the player cast bar, standing clear of the class resource row and the swing timer (above the stance bar without that cast bar); the melee classes' rows live here: a warrior's Battle Shout, the opening and Enrage, a paladin's Seal, Judgement and its Judgement on the target, a rogue's Slice and Dice, Rupture and poison vials, each class's major cooldowns burning round the rim, and the warrior's, paladin's and rogue's crest rails (SlabRail.lua), with Railing and RAIL_ROW for the healers' files; a class's own feed kinds (hooks.kinds) listen only while a piece of that kind is prepared.
 local _, ns = ...
 
 local K = KstyleUI
@@ -11,6 +11,8 @@ ns.SlabTrackers = Trackers
 
 local OWNER = "ActionBars.SlabTrackers"
 local STRIP = "unitframes.castbar.player"
+local CLEAR, REACH = { "unitframes.resource", "meters.swing" }, { ["unitframes.resource"] = 1, ["meters.swing"] = 0 }
+local CHANGES, watched = { "OnShow", "OnHide", "OnSizeChanged" }, setmetatable({}, { __mode = "k" })
 local RELIQUARY, MAIN_HAND, OFF_HAND, TRINKET, ARMORY_TRINKET = 30, 16, 17, { 44, 0 }, { 33, -24 }
 local LUA = {
 	cooldown = { "SPELL_UPDATE_COOLDOWN" },
@@ -287,6 +289,78 @@ local function Plates(form, n)
 	end
 end
 
+local function Parts(frame)
+	local count = frame and frame:GetNumChildren()
+	return not IsSecret(count) and count or 0
+end
+
+local function Clear(form, bottom, height, left, right)
+	local own, pad = form.frame:GetEffectiveScale(), Medals.SPREAD - Medals.SIZE / 2
+	for _ = 1, #CLEAR do
+		local moved = false
+		for _, key in ipairs(CLEAR) do
+			local el = K.Layout.Live(key) and K.Layout.Element(key)
+			local frame = el and el.frame
+			for i = 1, Parts(frame) do
+				local part = select(i, frame:GetChildren())
+				local visible = part:IsVisible()
+				local l, r, b, t, scale
+				if not IsSecret(visible) and visible then
+					l, r, b, t, scale = part:GetLeft(), part:GetRight(), part:GetBottom(), part:GetTop(), part:GetEffectiveScale()
+				end
+				if not (IsSecret(l) or IsSecret(r) or IsSecret(b) or IsSecret(t) or IsSecret(scale)) and l and r and b and t then
+					local k, reach = scale / own, (t - b) * REACH[key]
+					l, r, b, t = (l - reach) * k, (r + reach) * k, (b - reach) * k, (t + reach) * k
+					if l < right and left < r and b < bottom + height + pad and bottom - pad < t then
+						bottom, moved = t + pad, true
+					end
+				end
+			end
+		end
+		if not moved then
+			break
+		end
+	end
+	return bottom
+end
+
+local function Stand(form)
+	local x, top = form.strip and form.strip:GetCenter(), form.strip and form.strip:GetTop()
+	if not (top and form.width) then
+		return
+	end
+	local k = form.strip:GetEffectiveScale() / form.frame:GetEffectiveScale()
+	local first = x * k + (Medals.SIZE - form.width) / 2
+	local bottom = Clear(form, top * k + Medals.GAP, form.height, first - Medals.SPREAD, first + form.reach + Medals.SPREAD)
+	form.frame:ClearAllPoints()
+	form.frame:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", first, bottom)
+end
+
+local function Restand()
+	if state.form and state.form == state.forms.row then
+		Stand(state.form)
+	end
+end
+
+local function Watch()
+	for _, key in ipairs(CLEAR) do
+		local el = K.Layout.Element(key)
+		local frame = el and el.frame
+		if frame and not watched[frame] then
+			watched[frame] = true
+			hooksecurefunc(frame, "SetPoint", Restand)
+			for _, script in ipairs(CHANGES) do
+				frame:HookScript(script, Restand)
+			end
+			for i = 1, Parts(frame) do
+				local part = select(i, frame:GetChildren())
+				part:HookScript("OnShow", Restand)
+				part:HookScript("OnHide", Restand)
+			end
+		end
+	end
+end
+
 local function Relisten()
 	Medals.Relisten()
 	ns.SlabTarget.Relisten()
@@ -333,15 +407,16 @@ local function Lay(form, name, seat, shown, order, specs)
 	if strip then
 		Medals.Place(strip, form.frame, Medals.Cell(math.ceil(n / Medals.LINE) * Medals.LINE + over))
 	end
-	local x, top = form.strip and form.strip:GetCenter(), form.strip and form.strip:GetTop()
-	local k = top and form.strip:GetEffectiveScale() / form.frame:GetEffectiveScale()
 	if name == "row" then
 		Plates(form, n)
-	end
-	if name == "row" and k then
-		local width = math.max(1, math.min(n, Medals.LINE)) * (Medals.SIZE + Medals.GAP) - Medals.GAP
-		form.frame:ClearAllPoints()
-		form.frame:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", x * k + (Medals.SIZE - width) / 2, top * k + Medals.GAP)
+		local pitch, line = Medals.SIZE + Medals.GAP, math.max(1, math.min(n, Medals.LINE))
+		local last = (strip and math.ceil(n / Medals.LINE) * Medals.LINE or math.max(n - 1, 0)) + over
+		form.width, form.height, form.reach = line * pitch - Medals.GAP, math.floor(last / Medals.LINE) * pitch + Medals.SIZE, (line - 1) * pitch
+		for _, sigil in ipairs(strip and strip.sigils or {}) do
+			form.reach = sigil.at and math.max(form.reach, sigil.at[1]) or form.reach
+		end
+		Watch()
+		Stand(form)
 	end
 	ns.SlabTarget.Seat()
 	Relisten()
@@ -419,12 +494,12 @@ local function Listen(on, lua, forms)
 	Events.Register(OWNER, "ADDON_RESTRICTION_STATE_CHANGED", Trackers.Update)
 	K.Callbacks.Register("EffectsLevelChanged", OWNER, Trackers.Update)
 	K.Callbacks.Register("LayoutChanged", OWNER, function(_, element)
-		if element == STRIP then
+		if element == STRIP or REACH[element] then
 			Trackers.Update()
 		end
 	end)
 	K.Callbacks.Register("ModuleChanged", OWNER, function(_, module)
-		if module == "UnitFrames" then
+		if module == "UnitFrames" or module == "Meters" then
 			Trackers.Update()
 		end
 	end)
