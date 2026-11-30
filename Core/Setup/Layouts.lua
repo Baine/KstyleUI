@@ -541,9 +541,14 @@ function Layouts.ActionBarFootprint(class, key, style)
 	return width, height
 end
 
+local function FittedPlate(cfg)
+	cfg = cfg or {}
+	return cfg.panel ~= "free" and cfg.panel ~= "none" and not cfg.backing
+end
+
 function Layouts.ActionBarSignature(style)
 	local saved = ns.Store and ns.Store.IsLoaded() and ns.Store.Module("ActionBars") or {}
-	local out = { tostring(Layouts.SlabJoined(saved)), tostring(saved.crest ~= false), tostring(saved.useTray ~= false), tostring(saved.trayColumn ~= false), saved.extraBarsApplied or "off" }
+	local out = { tostring(Layouts.SlabJoined(saved)), tostring(saved.crest ~= false), tostring(saved.useTray ~= false), tostring(saved.trayColumn ~= false), saved.extraBarsApplied or "off", tostring(FittedPlate(saved.bar4)) }
 	local strip = ns.Store and ns.Store.IsLoaded() and ns.Store.Module("DataBars").strip or {}
 	out[#out + 1] = strip.placement or "rail"
 	local height = Layouts.DataBarHeight(style)
@@ -1075,11 +1080,13 @@ function Layouts.ExtraBarsPlace(class, name, key)
 		local reach, tall = Layouts.ActionBarFootprint(class, lower, "medallions")
 		local w, h = Layouts.ActionBarFootprint(class, key, "medallions")
 		local sign = key == "actionbars.bar4" and -1 or 1
-		if kind == "rows" and not moved and (sign < 0 or w <= reach) then
+		if kind == "rows" and not moved and w <= reach then
 			return { anchor = "BOTTOM", x = parent.x, y = parent.y + tall + gap, attachTo = lower, side = "above", offset = gap }
 		end
 		if kind == "rows" then
-			return { anchor = "BOTTOM", x = parent.x - sign * (reach - w) / 2, y = parent.y + tall + gap, attachTo = lower, side = sign < 0 and "aboveRight" or "aboveLeft", offset = gap }
+			local place = { anchor = "BOTTOM", x = parent.x - sign * (reach - w) / 2, y = parent.y + tall + gap, attachTo = lower, side = sign < 0 and "aboveRight" or "aboveLeft", offset = gap }
+			if sign < 0 and w > reach then place.clear, place.clearPad, place.clearGap = "chat.main", slab.pad, gap end
+			return place
 		end
 		local offset = 2 * slab.pad + gap
 		local place = { anchor = "BOTTOM", x = parent.x + sign * (reach / 2 + offset + w / 2), y = parent.y + tall - h, attachTo = lower, side = sign < 0 and "leftTop" or "rightTop", offset = offset }
@@ -1106,6 +1113,14 @@ function Layouts.ExtraBarsPlace(class, name, key)
 		return { anchor = base.anchor, x = base.x, y = base.y + height + gap + 2, width = base.width, height = base.height }
 	elseif kind == "rows" and group == "casts" then
 		return { anchor = base.anchor, x = base.x, y = base.y + height + gap, width = base.width, height = base.height }
+	elseif kind == "rows" and not fives and group == "sides" and class ~= ASPECTS[1] then
+		local w, h = Layouts.ActionBarFootprint(class, "actionbars.bar4", "medallions")
+		if (ns.Store.Module("ActionBars").bar4 or {}).enabled == false or w <= (Layouts.ActionBarFootprint(class, "actionbars.bar1", "medallions")) then return end
+		local lift = math.max(0, left.y + height + gap + h + slab.pad + side.clear + side.pad - Base("actionbars.pet").y)
+		local moved = Layouts.ActionBarPlace(class, name, key, "medallions") or base
+		local below = key == "actionbars.pet" and "actionbars.bar4" or "actionbars.pet"
+		local pad = key == "actionbars.pet" and slab.pad + side.clear + side.pad or 2 * side.pad + side.clear
+		return { anchor = base.anchor, x = moved.x, y = base.y + lift, clear = below, clearPad = pad, clearLive = true }
 	elseif kind == "beside" and group == "sides" then
 		local _, h = Layouts.ActionBarFootprint(class, "actionbars.bar5", "medallions")
 		if class == ASPECTS[1] then
@@ -1870,6 +1885,9 @@ function Layouts.PrepareFits(name, physicalWidth, physicalHeight, enabled, posit
 		elseif style == "medallions" and (key == "actionbars.bar1" or key == "actionbars.bar2") then
 			local pad, point = Layouts.MEDALLIONS_SLAB.pad, OFFSETS[layout[key].anchor][1]
 			width, offsetX = width + pad, (offsetX or 0) + (key == "actionbars.bar1" and point - 1 or point) * pad
+		elseif style == "medallions" and bars.extraBarsApplied == "rows" and key == "actionbars.bar4" and FittedPlate(bars.bar4) and width > (Layouts.ActionBarFootprint(class, "actionbars.bar1", style)) then
+			local pad = Layouts.MEDALLIONS_SLAB.pad
+			width, offsetX = width + pad, (OFFSETS[layout[key].anchor][1] - 1) * pad
 		end
 		if key == "meters.threat" and paired then width, height = Layouts.METER_SLOT, DAMAGE_H end
 		local cells

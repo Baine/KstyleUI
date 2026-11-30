@@ -532,24 +532,30 @@ function Layout.SideOptions()
 	return sideOptions
 end
 
-local function Leads(from, key)
-	for _ = 1, 32 do
-		if from == key then return true end
-		local at = elements[from]
-		from = at and at.settings.attachTo
-		if IsSecret(from) or type(from) ~= "string" or from == "" then return false end
-	end
-	return true
+local function ClearTarget(el)
+	local key, own = el.clear, Entry(el.key)
+	if not key or own and own.attachTo or not elements[key] then return nil end
+	local saved = Entry(key)
+	if el.clearLive or saved and (saved.anchor or saved.x or saved.y) then return key end
+end
+
+local function Leads(from, key, depth)
+	depth = depth or 0
+	if from == key or depth == 32 then return true end
+	local at = elements[from]
+	if not at then return false end
+	local to = at.settings.attachTo
+	if not IsSecret(to) and type(to) == "string" and to ~= "" and Leads(to, key, depth + 1) then return true end
+	to = ClearTarget(at)
+	return to ~= nil and Leads(to, key, depth + 1)
 end
 
 local function Cleared(el, left, bottom, w, h)
-	local key = el.clear
-	if (Entry(el.key) or {}).attachTo or not elements[key] then return bottom end
-	local saved = Entry(key)
-	if not (saved and (saved.anchor or saved.x or saved.y)) or Leads(key, el.key) then return bottom end
+	local key = ClearTarget(el)
+	if not key or Leads(key, el.key) then return bottom end
 	local cl, cb, cw, ch = Layout.Rect(key)
 	local pad = el.clearPad
-	if cl and left - pad < cl + cw and cl < left + w + pad and bottom - pad < cb + ch and cb < bottom + h + pad then
+	if cl and left - pad < cl + cw and cl < left + w + pad and bottom - pad < cb + ch and (el.clearLive or cb < bottom + h + pad) then
 		return cb + ch + pad + el.clearGap
 	end
 	return bottom
@@ -664,7 +670,7 @@ local function StyleDefault(el)
 		end
 	end
 	el.style = over and style or nil
-	el.styled, el.presetLink, el.clear = {}, nil, nil
+	el.styled, el.presetLink, el.clear, el.clearLive = {}, nil, nil, nil
 	presetLinked[el.key] = over and over.attachTo and el or nil
 	if over then
 		for field, always in pairs(STYLED) do
@@ -680,6 +686,11 @@ local function StyleDefault(el)
 		if el.presetLink then
 			d.attachTo, d.side, d.offset = over.attachTo, over.side, over.offset
 			el.clear, el.clearPad, el.clearGap = over.clear, over.clearPad or 0, over.clearGap or 0
+		elseif over.clearLive and not over.attachTo then
+			local own = Entry(style .. ":" .. el.key)
+			if not (own and (own.anchor or own.x or own.y)) then
+				el.clear, el.clearPad, el.clearGap, el.clearLive = over.clear, over.clearPad or 0, over.clearGap or 0, true
+			end
 		end
 		Aspect(el, d, style)
 	end
@@ -735,7 +746,7 @@ local function Resolve(el)
 	else
 		s.width, s.height = FrameSize(el.frame)
 	end
-	links[el.key] = (s.attachTo ~= "" or s.link and (s.link.width or s.link.height)) and el or nil
+	links[el.key] = (s.attachTo ~= "" or el.clearLive or s.link and (s.link.width or s.link.height)) and el or nil
 	if el.key == "databars.strip" and Store.IsLoaded() and (Store.Module("DataBars").strip or {}).enabled == false then s.shown = "never" end
 	el.seated = el.style and ns.Setup.Layouts.SlabSeated(el.key) or nil
 	if el.seated and ns.Setup.Layouts.SlabJoined(Store.Module("ActionBars")) then
@@ -779,6 +790,7 @@ local function Place(el, anchor, x, y, w, h, f, pixel)
 	local linkedLeft, linkedBottom = LinkedRect(el, w, h)
 	if el.seated then linkedLeft, linkedBottom = nil, nil end
 	left, bottom = linkedLeft or left, linkedBottom or bottom
+	if el.clearLive then bottom = Cleared(el, left, bottom, w, h) end
 	left, bottom = Layout.Clamp(el.key, left, bottom, w, h)
 	left, bottom = G.Align(left, pixel), G.Align(bottom, pixel)
 	el.left, el.bottom = left, bottom
@@ -1758,6 +1770,7 @@ function Layout.Rect(key)
 	local linkedLeft, linkedBottom = LinkedRect(el, w, h)
 	if el.seated then linkedLeft, linkedBottom = nil, nil end
 	left, bottom = linkedLeft or left, linkedBottom or bottom
+	if el.clearLive then bottom = Cleared(el, left, bottom, w, h) end
 	left, bottom = Layout.Clamp(key, left, bottom, w, h)
 	return G.Align(left, pixel), G.Align(bottom, pixel), w, h
 end
