@@ -31,7 +31,7 @@ World of Warcraft/_forever_/WTF/Account/<ACCOUNT>/SavedVariables/KstyleUI.lua
 | `characters["<Realm>-<Name>"]` | The name of the profile each character uses. |
 | `layouts[<profile>][<panel key>]` | Where each panel sits, per profile (section 3). |
 | `account` | Choices for the whole account, such as saved named layouts and which profile each specialization uses. Leave it alone unless a reference row or section 5 names it. |
-| `scaleCache` | Cached panel sizes for this build. Leave it alone. |
+| `scaleCache` | The automatic interface sizes KstyleUI worked out for this version, kept so login need not work them out again. Leave it alone. |
 | `devlog` | KstyleUI's own diagnostic log. Leave it alone. |
 
 The first profile is called `Default`. Only values that differ from the defaults are saved, so most settings are absent from the file: to change one, add its key with the new value. A key with dots is a nested table: `player.fonts.health.size = 14` is written as
@@ -68,7 +68,7 @@ Sections with a module switch: `ActionBars`, `Auras`, `Bags`, `Chat`, `CombatTex
 | --- | --- |
 | `anchor` | One of the nine anchors below. The panel's anchor point sits at the same point of the screen. |
 | `x`, `y` | Root units from the anchor, from -8192 to 8192. |
-| `width`, `height` | The panel's size, for a panel whose width and height can change (section 4). Other panels ignore them. |
+| `width`, `height` | The panel's size, for a panel whose width and height can change (section 4). Other panels ignore them. The minimap keeps its shape: its height follows its width. |
 | `scale` | 0.5 to 2, for a panel that can scale (section 4). |
 | `shown` | One of the Shown rules below. |
 | `alphaCombat`, `alphaIdle` | Opacity in and out of combat, 0 to 1. |
@@ -78,7 +78,7 @@ Sections with a module switch: `ActionBars`, `Auras`, `Bags`, `Chat`, `CombatTex
 | `offset` | Gap from the attached panel in root units; negative overlaps. |
 | `matchWidth`, `matchHeight` | `true` to take the attached panel's width or height, for a panel whose size can change. |
 | `extraWidth`, `extraHeight` | Root units added to a matched width or height. |
-| `link` | Optional fine placement: `{ point, target, x, y, width, height, snap }`. `point` and `target` are anchors that join a point of this panel to a point of the attached panel, `x` and `y` offset it, `width` and `height` name a panel whose size to match, and `snap` is `"none"`, `"all"` or a panel key; leave `snap` out to follow the Layout Mode snap setting. Any other field, or a `width`, `height` or `snap` that names this panel itself, rejects the whole link, so the panel keeps its saved place without it. |
+| `link` | Optional fine placement: `{ point, target, x, y, width, height, snap }`. `point` and `target` are anchors that join a point of this panel to a point of the attached panel, and `x` and `y` offset it, from -8192 to 8192. `width` and `height` name a panel whose size to match while `matchWidth` or `matchHeight` is `true`. `snap` is `"none"` to never snap while dragging, `"all"` to always snap, or a panel key to snap to that panel only; leave it out to follow the Layout Mode snap setting. Any other field, or a value that is not allowed, such as an unknown anchor or a `width`, `height` or `snap` that names this panel itself, rejects the whole link; the panel's other saved fields still apply. |
 
 A place is saved whole: once any of `anchor`, `x` and `y` differs from the default, all three are saved. Always write the three together.
 
@@ -94,7 +94,7 @@ Anchors: `"TOPLEFT"` Top left, `"TOP"` Top, `"TOPRIGHT"` Top right, `"LEFT"` Lef
 
 ## 4. Every panel key
 
-These are the panels KstyleUI places when every module is on, at the default settings. A switched-off extra, such as action bar 3 or an extra aura row, adds its own panel when it is turned on; the table below names the extras the setup itself lists, so you can write their places ahead of time. Other panels, such as a QoL window, the reminder or a second meter, are created when first shown and appear under `layouts` once moved. You can write a place for a panel in either table before or after it first appears.
+These are the panels KstyleUI places when every module is on, at the default settings. The second table names the setup's other panels, which appear later, so you can write their places ahead of time. Other panels, such as a QoL window, the reminder or a second meter, are created when first shown and appear under `layouts` once moved. You can write a place for a panel in either table before or after it first appears.
 
 <!-- generated:panels -->
 | Panel key | Panel | Module | Width and height | Scale | Under the Medallions style, saved under `medallions:<key>` |
@@ -142,7 +142,7 @@ These are the panels KstyleUI places when every module is on, at the default set
 | `unitframes.targettarget` | Target of target | UnitFrames | can change | fixed | `anchor`, `x`, `y`, `width`, `height`, `scale` |
 <!-- /generated:panels -->
 
-Panels that are off at the default settings, and the key each takes when it appears:
+Panels the setup knows that the table above leaves out, because each appears only in some cases: most when a setting turns them on, such as action bar 3 or the second data bar; the micro menu and bag bar when they leave the data bar; the possess bar once KstyleUI finds the game's own; and a cooldown row while KstyleUI draws its own rows rather than restyling the game's Cooldown Manager. Each takes this key when it appears:
 
 <!-- generated:gated -->
 | Panel key | Panel | Module |
@@ -180,8 +180,8 @@ These are real settings with no reference row: the settings window draws `Readab
 
 | Section | Key | Type | Default | What it does |
 | --- | --- | --- | --- | --- |
-| `Readability` | `preset` | text | `"Standard"` | `"Readable"` grows text and its rows; `"Standard"` restores the usual sizes. |
-| `Layout` | `preset` | text | `"DPS"` | The arrangement the setup chose: `"DPS"`, `"Tank"` or `"Healer"`. Tank makes the threat meter warn as a tank; Healer is the taller party arrangement the setup writes. Changing this key alone does not move frames. |
+| `Readability` | `preset` | text | `"Standard"` | `"Readable"` grows KstyleUI's shared text sizes and the party and raid rows; `"Standard"` keeps the usual sizes. Picking it in the settings window also sets each module's font sizes to match; writing this key alone does not. |
+| `Layout` | `preset` | text | `"DPS"` | The arrangement the setup chose: `"DPS"`, `"Tank"` or `"Healer"`; the Light setup saves `"DPS"`. With `"Tank"` the threat meter's tank alarm treats you as the tank. Writing this key alone does not apply the arrangement's own settings, such as the threat meter or taller party rows; run `/kstyle setup` to change the arrangement. |
 
 The account-wide choices live at `KstyleUIDB.account.<key>`, not inside a profile, and apply to every character and profile.
 
@@ -205,9 +205,10 @@ The account-wide choices live at `KstyleUIDB.account.<key>`, not inside a profil
 | `layoutGridLight` | boolean | `false` | Brighten grid lines near the pointer while dragging. |
 | `layoutToolbarHover` | boolean | `false` | Rest the Layout Mode toolbar at 25 percent until pointed at. |
 | `optionsFinePlacement` | boolean | `false` | Show anchor, offsets, strata, snap and attachment points for every element. |
-| `optionsCpuMetric` | whole number `0` to `3`, or `""` | `""` | Which CPU readout the About page shows: `0` session average, `1` recent average, `2` encounter average, `3` last frame; `""` is off. |
+| `optionsCpuMetric` | whole number `0` to `3` | absent | Which CPU readout the About page shows: `0` session average, `1` recent average, `2` encounter average, `3` last frame. Leave the key out for no readout. |
+| `healthChecks` | boolean | `true` | Warn once after login when part of KstyleUI fails to load, and list each part's state on the About page. |
 
-The rest of `account` is managed by KstyleUI: the named layouts and per-specialization profile choices of section 3, the search picks and folded rail, the profile-import backup and `setupSeen`. Leave those alone.
+Every other key under `account` is data KstyleUI keeps for itself, such as the named layouts and per-specialization profile choices of section 3, remembered search picks, gold and bag records, the profile-import backup and `setupSeen`. Leave those alone.
 
 ## 6. Safe ways to change things, in order
 
@@ -229,7 +230,7 @@ When KstyleUI loads the file:
 | `/kstyle` | Opens the settings window. |
 | `/kstyle panels` | Opens the Panels page: show or hide each panel. |
 | `/kstyle layout` | Layout Mode: drag a panel to move it, and read its place. Arrow keys nudge one pixel, Shift with an arrow by the nudge distance; Ctrl+Z undoes, Ctrl+Y redoes; Escape cancels a drag or selection, and leaves when there is neither. |
-| `/kstyle kb` | Hover a button and press a key to bind it; `/kstyle keybind` does the same. |
+| `/kstyle kb` | Hover a KstyleUI action button and press a key to bind it; `/kstyle keybind` and `/kb` do the same, or `/bb` when another addon owns `/kb`. It needs KstyleUI's action bars on with keyboard controls, and refuses in combat. |
 | `/kstyle bind` | Hover a button and press a key to bind it, in Blizzard's Quick Keybind mode; if this client has none, it names where keybinds live. It refuses in combat. |
 | `/kstyle profile` | Lists the profiles. |
 | `/kstyle profile use <name>` | Switches this character to a profile, creating it if needed. |

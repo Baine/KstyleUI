@@ -98,8 +98,8 @@ function Guide.Panels(K)
 	return concat(out, "\n")
 end
 
--- Gated(K) -> the panels in the element list that are off at the default settings, so the guide names every key a
--- player can write once its setting is switched on.
+-- Gated(K) -> the setup's panels that Build() leaves unplaced, because a setting, the game or the cooldown path holds
+-- them back, so the guide names every key a player can write before its panel appears.
 function Guide.Gated(K)
 	local live = {}
 	for _, entry in ipairs(K.Layout.Elements()) do live[entry.key] = true end
