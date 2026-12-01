@@ -42,6 +42,7 @@ local COLORS = {
 	capsGold = { "d3b574", 1 },
 	chatSystem = { "efe06a", 1 },
 	giltDim = { "8a6c34", 1 },
+	castStroke = { "f2c66b", 1 },
 	muted = { "a9b6c2", 1 },
 	dim = { "6f7d8a", 1 },
 	friend = { "62d58d", 1 },
@@ -478,6 +479,10 @@ local TEXTURES = {
 	medRingLarge = { file = "Textures\\Medallions\\Ring256.png" },
 	medRuneGlyphs = { file = "Textures\\Medallions\\RuneGlyphs.png" },
 	medRuneRing = { file = "Textures\\Medallions\\RuneRing.png" },
+	crestBezel = { file = "Textures\\Medallions\\Bezel\\Bezel.png" },
+	crestBezelRim = { file = "Textures\\Medallions\\Bezel\\BezelRim.png" },
+	crestBezelGlyphs = { file = "Textures\\Medallions\\Bezel\\BezelGlyphs.png" },
+	crestBezelWave = { file = "Textures\\Medallions\\Bezel\\BezelWave.png" },
 	medSlot = { file = "Textures\\Medallions\\Slot.png" },
 	medSlotChecked = { file = "Textures\\Medallions\\SlotChecked.png" },
 	medSlotHighlight = { file = "Textures\\Medallions\\SlotHighlight.png" },
@@ -618,15 +623,6 @@ for _, mark in ipairs({
 	end
 end
 TEXTURES.auraSocket = { file = "Textures\\Auras\\Socket.png" }
-TEXTURES.orbVesselHuman = { file = "Textures\\Medallions\\Orbs\\VesselHuman.png" }
-TEXTURES.orbVesselGnome = { file = "Textures\\Medallions\\Orbs\\VesselGnome.png" }
-TEXTURES.orbVesselOrc = { file = "Textures\\Medallions\\Orbs\\VesselOrc.png" }
-TEXTURES.orbVesselScourge = { file = "Textures\\Medallions\\Orbs\\VesselScourge.png" }
-TEXTURES.orbVesselTroll = { file = "Textures\\Medallions\\Orbs\\VesselTroll.png" }
-TEXTURES.orbVesselSkyborne = { file = "Textures\\Medallions\\Orbs\\VesselSkyborne.png" }
-TEXTURES.orbVesselDwarf = { file = "Textures\\Medallions\\Orbs\\VesselDwarf.png" }
-TEXTURES.orbVesselNightElf = { file = "Textures\\Medallions\\Orbs\\VesselNightElf.png" }
-TEXTURES.orbVesselTauren = { file = "Textures\\Medallions\\Orbs\\VesselTauren.png" }
 TEXTURES.orbLightArcane = { file = "Textures\\Medallions\\Orbs\\LightArcane.png", rows = 4, columns = 8, frames = 32, seconds = 1.6 }
 TEXTURES.orbCoreArcane = { file = "Textures\\Medallions\\Orbs\\CoreArcane.png", rows = 4, columns = 8, frames = 32, seconds = 1.6 }
 TEXTURES.orbMeniscusArcane = { file = "Textures\\Medallions\\Orbs\\MeniscusArcane.png" }
